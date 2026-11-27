@@ -549,6 +549,25 @@ foutmeldingen) — begin daar als je met de Spotify-integratie werkt.
   Spotify-bevestigd (+541), 9.334 kandidaten. Playlists: Zeilsteen +2/−2, KD
   +0/−0, Radio 2 +1/−1, Vrijdagavond +15/−15, StuBru +5/−4, StuBru Zo +0/−0,
   Zeilsteen Zo +0/−0, Radio 2 Zo +0/−0.
+- **2026-11-27 (volledige sync, na zes dagen, laatste op de Mac)**: 16.812 nieuwe
+  plays, overlap bij alle zenders (geen gat, maar krap: 150–240 al bekend per
+  zender). 213 ReccoBeats, 554 Spotify. 14.708 Spotify-bevestigd (+492), 9.357
+  kandidaten. Playlists: Zeilsteen +3/−3, KD +9/−9, Radio 2 +5/−5,
+  Vrijdagavond +6/−6, StuBru +4/−4, StuBru Zo +11/−10, Zeilsteen Zo +6/−6,
+  Radio 2 Zo +7/−7. Eerste poging faalde: het hulpscript stond in de
+  Claude-scratchpad en macOS had die geleegd (SHLL-102).
+
+## Draait in Docker op de NAS (sinds 2026-11-27)
+De dagelijkse cyclus draait als container `radioscrobbler` op de NAS, in
+`/volume1/docker/radioscrobbler/` (`src/` = de code van de gebouwde commit,
+`data/` = de database, `state/` = het Spotify-token, `logs/`). Elke dag om
+10:00 `full_sync.sh`; healthchecks.io-check "RadioScrobbler" meldt een gemiste
+of mislukte run (grace 2 uur). **De database op de NAS is nu de enige echte.**
+De kopie op de Mac is hernoemd naar
+`data/radioscrobbler.db.verhuisd-naar-nas-20261127`; niet meer lokaal draaien,
+anders lopen twee historieën uiteen. Bijwerken naar een nieuwe commit: zie
+README, "Docker" (bouwen op de NAS, `RS_TAG` in `.env` aanpassen,
+`docker compose up -d`).
 
 ## Welke playlists worden bijgehouden (2026-09-29)
 Alle playlists die beginnen met **"RadioScrobbler - "** (via `build_playlist.py`,

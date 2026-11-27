@@ -127,6 +127,42 @@ It only prints a short summary — the full per-track detail goes to a log
 file under `logs/` instead, so this stays cheap to run from anywhere
 (including an LLM-driven workflow) regardless of how many tracks it processes.
 
+### The whole daily cycle in one go
+
+```bash
+./full_sync.sh
+```
+
+Scrapes every station in `stations.py`, matches, and refreshes the maintained
+"RadioScrobbler - " playlists. One failing step doesn't stop the rest; the
+exit code is the number of failed steps. The log goes to
+`logs/full_sync_<timestamp>.log`. With `HC_PING_URL` set it reports to
+[healthchecks.io](https://healthchecks.io), so a missed or failed day turns
+into a notification.
+
+### 🐳 Docker (runs daily by itself)
+
+The container runs `full_sync.sh` every day at `RUN_AT` (default 06:00, Dutch
+time). State lives on three volumes: `data/` (database), `state/` (Spotify
+token cache) and `logs/`.
+
+```bash
+docker build -t radioscrobbler:$(git rev-parse --short HEAD) .
+# .env next to docker-compose.yml: SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET,
+# SPOTIFY_REDIRECT_URI, RS_TAG (the image tag), optional RUN_AT and HC_PING_URL
+docker compose up -d
+docker exec radioscrobbler ./full_sync.sh     # a run right now
+```
+
+A container can't open a browser for the first Spotify login: log in once on
+your own machine (any script that talks to Spotify does it), then copy the
+resulting `.cache` to `state/spotify-token-cache`. After that the token
+refreshes itself.
+
+Keep the database on a local disk, not a network share (SQLite locking isn't
+reliable over SMB/NFS), and run it in one place only: two copies of the
+database drift apart.
+
 ## 🧩 How it fits together
 
 | Script | Does what | Talks to Spotify? |

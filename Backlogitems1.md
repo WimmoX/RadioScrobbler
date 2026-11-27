@@ -428,7 +428,7 @@ the finding in LessonsLearned.md (done: RS-015, together with the first fixes: s
 
 **Acceptance criteria:**
 - A missing variable produces a clear startup message naming the variable, not a bare `KeyError` mid-run.
-- The location of the Spotify token cache (`.cache`, written in the working directory by default) is configurable, so it can live on a mounted volume.
+- ~~The location of the Spotify token cache (`.cache`, written in the working directory by default) is configurable, so it can live on a mounted volume.~~ Done 2026-11-27: `SPOTIFY_CACHE_PATH`.
 - No credentials in the source tree or the image (already true; keep it true).
 
 ### RS-PLAY-01 — Playlist definitions  [NEW]
@@ -445,7 +445,8 @@ the finding in LessonsLearned.md (done: RS-015, together with the first fixes: s
 DEEL 3 — LATER: CONTAINERIZATION
 =====================================================
 
-### RS-OPS-01 — Containerize the application with a Dockerfile  [ADJUSTED]
+### RS-OPS-01 — Containerize the application with a Dockerfile  [PARTLY DONE]
+**Status 2026-11-27:** a minimal version runs on the NAS (`Dockerfile`, `docker-compose.yml`, `scheduler.sh` runs `full_sync.sh` daily, see README "Docker"). Still open: the UI and the backlog items that build on it (RS-OPS-02/04/06).
 **Description:** Create a production-ready Dockerfile that packages the RadioScrobbler application and its runtime dependencies into a reproducible container image.
 **Depends on:** RS-SPOT-01.
 
