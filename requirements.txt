@@ -1,4 +1,4 @@
-requests
-beautifulsoup4
-spotipy
-python-dotenv
+requests==2.34.2
+beautifulsoup4==4.15.0
+spotipy==2.26.0
+python-dotenv==1.2.3

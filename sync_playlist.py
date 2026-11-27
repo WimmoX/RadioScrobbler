@@ -55,6 +55,9 @@ def get_spotify_client() -> spotipy.Spotify:
             client_secret=os.environ["SPOTIFY_CLIENT_SECRET"],
             redirect_uri=os.environ["SPOTIFY_REDIRECT_URI"],
             scope=SCOPE,
+            # Configurable so the token can live on a mounted volume in the
+            # container (RS-SPOT-01); the default keeps the Mac setup as is.
+            cache_path=os.environ.get("SPOTIFY_CACHE_PATH", ".cache"),
         ),
         retries=0,
         status_retries=0,

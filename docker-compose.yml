@@ -1,0 +1,19 @@
+# Deployed on the NAS in /volume1/docker/radioscrobbler/ (see README, "Docker").
+# The image is built locally there and tagged with the git commit
+# (RS_TAG in .env); it is not on a registry.
+services:
+  radioscrobbler:
+    image: radioscrobbler:${RS_TAG:?set RS_TAG in .env}
+    container_name: radioscrobbler
+    restart: unless-stopped
+    # Only outgoing traffic; host network avoids claiming one more Docker
+    # network on the NAS (the default pools are full, SHLL-082).
+    network_mode: host
+    user: "1026:100"
+    mem_limit: 512m
+    memswap_limit: 512m
+    env_file: .env          # Spotify credentials, HC_PING_URL, RS_TAG, RUN_AT
+    volumes:
+      - ./data:/app/data
+      - ./state:/app/state
+      - ./logs:/app/logs
