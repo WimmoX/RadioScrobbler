@@ -138,7 +138,10 @@ Scrapes every station in `stations.py`, matches, and refreshes the maintained
 exit code is the number of failed steps. The log goes to
 `logs/full_sync_<timestamp>.log`. With `HC_PING_URL` set it reports to
 [healthchecks.io](https://healthchecks.io), so a missed or failed day turns
-into a notification.
+into a notification. With `SMTP_PASSWORD` set it also mails a daily report
+(`report.py`): plays and top tracks per station, what each playlist gained and
+lost, the Spotify queue and budget. Defaults to Fastmail SMTP; override with
+`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `REPORT_FROM`, `REPORT_TO`.
 
 ### 🐳 Docker (runs daily by itself)
 
