@@ -59,6 +59,9 @@ done
 step "$PY" match_relisten.py
 step "$PY" match_tracks.py
 
+# Remember what the playlists hold now, so the report can name what changed.
+"$PY" report.py snapshot || echo "(playlist snapshot failed; the report will show counts only)"
+
 # The maintained playlists (see PROGRESS.md, "Welke playlists worden bijgehouden").
 b() { step "$PY" build_playlist.py "$@"; }
 b "RadioScrobbler - Zeilsteen Top 90" --top 90 --station zeilsteen
@@ -70,6 +73,9 @@ b "RadioScrobbler - StuBru Top 90" --top 90 --station be/studiobrussel
 b "RadioScrobbler - StuBru Top 90 Zondagochtend" --daynr 7 --daypart 1 --top 90 --station be/studiobrussel
 b "RadioScrobbler - Zeilsteen Top 90 Zondagochtend" --daynr 7 --daypart 1 --top 90 --station zeilsteen
 b "RadioScrobbler - NPO Radio 2 Top 90 Zondagochtend" --daynr 7 --daypart 1 --top 90 --station radio2
+
+# Daily report mail (only sends when SMTP_PASSWORD is set; see report.py).
+step "$PY" report.py send "$LOG" "$failures"
 
 echo "full_sync finished $(date '+%Y-%m-%d %H:%M:%S %Z'): $failures failed step(s). Log: $LOG"
 code=$(( failures > 255 ? 255 : failures ))
