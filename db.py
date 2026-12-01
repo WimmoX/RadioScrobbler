@@ -149,6 +149,14 @@ CREATE TABLE IF NOT EXISTS search_calls (
     bucket TEXT
 );
 
+-- Spotify calls outside Search that we want to keep an eye on (RS-020:
+-- GET /v1/tracks/{id} for direct checks). Separate from search_calls so they
+-- never eat into the Search budget's count.
+CREATE TABLE IF NOT EXISTS api_calls (
+    called_at TEXT NOT NULL,
+    endpoint TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS search_quota_state (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     call_limit INTEGER NOT NULL,
@@ -744,6 +752,17 @@ def oldest_search_call_in_last_24h(conn: sqlite3.Connection) -> datetime | None:
     since = (datetime.now() - timedelta(hours=24)).isoformat()
     row = conn.execute("SELECT MIN(called_at) FROM search_calls WHERE called_at >= ?", (since,)).fetchone()
     return datetime.fromisoformat(row[0]) if row and row[0] else None
+
+
+def log_api_call(conn: sqlite3.Connection, endpoint: str) -> None:
+    conn.execute("INSERT INTO api_calls (called_at, endpoint) VALUES (?, ?)", (datetime.now().isoformat(), endpoint))
+    conn.commit()
+
+
+def api_calls_in_last_24h(conn: sqlite3.Connection, endpoint: str) -> int:
+    since = (datetime.now() - timedelta(hours=24)).isoformat()
+    return conn.execute(
+        "SELECT COUNT(*) FROM api_calls WHERE endpoint = ? AND called_at >= ?", (endpoint, since)).fetchone()[0]
 
 
 def search_calls_in_last_24h(conn: sqlite3.Connection, bucket: str | None = None) -> int:

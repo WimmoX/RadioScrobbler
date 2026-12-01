@@ -150,6 +150,7 @@ class Resolver:
         if it matches the radio text, else None."""
         self.direct_checks_left -= 1
         self.direct_checks += 1
+        db.log_api_call(self.conn, "get_track")   # also when it fails: it may count at Spotify's side
         try:
             item = self.spotify_track(self.sp, uri)
         except (quota.QuotaBlocked, quota.QuotaExhausted):

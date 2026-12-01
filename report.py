@@ -168,6 +168,12 @@ def gather(conn, since: str) -> dict:
     d["budget"] = {"used": calls_24h, "limit": quota.CALL_LIMIT,
                    "blocked_until": blocked_until if blocked_until and blocked_until > datetime.now().isoformat()
                    else None}
+    try:
+        d["get_track_24h"] = conn.execute(
+            "SELECT COUNT(*) FROM api_calls WHERE endpoint = 'get_track' AND called_at >= ?",
+            ((datetime.now() - timedelta(hours=24)).isoformat(),)).fetchone()[0]
+    except sqlite3.OperationalError:          # database from before the api_calls table
+        d["get_track_24h"] = 0
     d["playlist_ids"] = dict(conn.execute("SELECT station_slug, playlist_id FROM playlists").fetchall())
     return d
 
@@ -404,6 +410,9 @@ def render(info: dict, d: dict, failures: int) -> tuple[str, str, str]:
     m_lines.append(f"Spotify-zoekbudget: {n(budget['used'])} van {budget['limit']} gebruikt in de laatste 24 uur"
                    + (f", <b>geblokkeerd tot {e(budget['blocked_until'][:16])}</b>." if budget["blocked_until"]
                       else "."))
+    if d["get_track_24h"]:
+        m_lines.append(f"Get Track (directe check, apart bijgehouden): {n(d['get_track_24h'])} calls in de laatste "
+                       f"24 uur.")
     rows.append(section("🔎 Matching", "".join(
         f'<div style="font-size:13px;line-height:1.6;margin-bottom:4px">{x}</div>' for x in m_lines)))
 
