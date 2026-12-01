@@ -174,6 +174,11 @@ def gather(conn, since: str) -> dict:
             ((datetime.now() - timedelta(hours=24)).isoformat(),)).fetchone()[0]
     except sqlite3.OperationalError:          # database from before the api_calls table
         d["get_track_24h"] = 0
+    try:
+        d["get_track_quota"] = conn.execute(
+            "SELECT call_limit, frozen FROM api_quota_state WHERE endpoint = 'get_track'").fetchone()
+    except sqlite3.OperationalError:
+        d["get_track_quota"] = None
     d["playlist_ids"] = dict(conn.execute("SELECT station_slug, playlist_id FROM playlists").fetchall())
     return d
 
@@ -411,8 +416,11 @@ def render(info: dict, d: dict, failures: int) -> tuple[str, str, str]:
                    + (f", <b>geblokkeerd tot {e(budget['blocked_until'][:16])}</b>." if budget["blocked_until"]
                       else "."))
     if d["get_track_24h"]:
+        q = d.get("get_track_quota")
+        lim = (f" · limiet {n(q[0])} per 23 uur" + (" (vast: plafond gevonden)" if q[1] else ", +20 per dag")
+               if q else "")
         m_lines.append(f"Get Track (directe check, apart bijgehouden): {n(d['get_track_24h'])} calls in de laatste "
-                       f"24 uur.")
+                       f"24 uur{lim}.")
     rows.append(section("🔎 Matching", "".join(
         f'<div style="font-size:13px;line-height:1.6;margin-bottom:4px">{x}</div>' for x in m_lines)))
 

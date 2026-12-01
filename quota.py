@@ -39,6 +39,54 @@ class SpotifyUnavailable(Exception):
     (same rule as reccobeats.SearchFailed, LessonsLearned.md RS-016)."""
 
 
+class ApiBudget:
+    """Budget for a non-Search endpoint whose quota we don't know yet (RS-020:
+    get_track). Finds the ceiling the way RS-010 once did for Search, but
+    stops climbing at the first real block:
+
+      - a run that used its whole allowance without a block raises the limit
+        by STEP for the next run;
+      - a QUOTA_EXCEEDED freezes it at (calls in the window) - MARGIN, for good.
+
+    Counted over WINDOW_HOURS (23, not 24): the daily run starts ~24h after
+    the previous one, and a 24h window would make every other run find
+    yesterday's calls still counted (LessonsLearned RS-019)."""
+
+    SEED = 300
+    STEP = 20
+    MARGIN = 20
+    WINDOW_HOURS = 23
+
+    def __init__(self, conn, endpoint: str = "get_track"):
+        self.conn = conn
+        self.endpoint = endpoint
+        state = db.get_api_quota(conn, endpoint)
+        if state is None:
+            db.set_api_quota(conn, endpoint, self.SEED, False)
+            state = (self.SEED, False)
+        self.limit, self.frozen = state
+
+    def used(self) -> int:
+        return db.api_calls_in_last_24h(self.conn, self.endpoint, hours=self.WINDOW_HOURS)
+
+    def allowance(self) -> int:
+        return max(0, self.limit - self.used())
+
+    def finish(self, used_all: bool, blocked: bool) -> str:
+        """Update the limit after a run; returns a line for the log."""
+        if blocked:
+            ceiling = self.used()
+            self.limit, self.frozen = max(0, ceiling - self.MARGIN), True
+            db.set_api_quota(self.conn, self.endpoint, self.limit, True)
+            return (f"{self.endpoint}: QUOTA_EXCEEDED after {ceiling} calls in {self.WINDOW_HOURS}h; "
+                    f"limit frozen at {self.limit}")
+        if used_all and not self.frozen:
+            self.limit += self.STEP
+            db.set_api_quota(self.conn, self.endpoint, self.limit, False)
+            return f"{self.endpoint}: whole allowance used without a block; limit raised to {self.limit}"
+        return f"{self.endpoint}: limit {self.limit}/{self.WINDOW_HOURS}h" + (" (frozen)" if self.frozen else "")
+
+
 class SearchBudget:
     """Use as: budget.check() before each Search call, budget.record_call()
     after a successful one, budget.record_block(seconds) on a real 429, and

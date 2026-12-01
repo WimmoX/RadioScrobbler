@@ -61,6 +61,7 @@ class Resolver:
         self.direct_checks_left = 0
         self.direct_checks = 0
         self.direct_confirmed = 0
+        self.direct_blocked = False
 
     @property
     def new_lookups(self) -> int:
@@ -159,6 +160,7 @@ class Resolver:
             print("  Spotify refused the direct track lookup (quota); no more direct checks this run",
                   flush=True)
             self.direct_checks_left = 0
+            self.direct_blocked = True
             return None
         except Exception as e:                     # 404 for a dead id, 5xx, timeout: just search
             print(f"  direct check failed for {artist} - {title}: {type(e).__name__}", flush=True)

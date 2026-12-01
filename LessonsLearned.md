@@ -502,3 +502,8 @@ het log en het dagrapport): blijft Search daarna ~675 calls halen zonder
 plafond ~700) gingen 150 `GET /v1/tracks/{id}`-calls achter elkaar zonder
 één 429; samen ~800. Get Track zit dus vrijwel zeker **niet** in de
 Search-bucket. 148 van de 150 kandidaten (99%) werden bevestigd.
+*Vervolg (2026-12-01, keuze Willem):* de Get Track-limiet zoekt zelf zijn
+plafond: start 300 per 23 uur, +20 na elke run die zijn hele toelage
+opmaakte zonder blokkade, en bij de eerste `QUOTA_EXCEEDED` vast op
+(calls in het venster) − 20 (`quota.ApiBudget`, tabel `api_quota_state`).
+Anders dan RS-010 stopt het klimmen bij de eerste echte blokkade (les RS-017).

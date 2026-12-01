@@ -157,6 +157,16 @@ CREATE TABLE IF NOT EXISTS api_calls (
     endpoint TEXT NOT NULL
 );
 
+-- Self-raising limit per non-Search endpoint (quota.ApiBudget): +step per
+-- run that used its whole allowance, frozen below the ceiling once Spotify
+-- answers QUOTA_EXCEEDED.
+CREATE TABLE IF NOT EXISTS api_quota_state (
+    endpoint TEXT PRIMARY KEY,
+    call_limit INTEGER NOT NULL,
+    frozen INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS search_quota_state (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     call_limit INTEGER NOT NULL,
@@ -759,8 +769,20 @@ def log_api_call(conn: sqlite3.Connection, endpoint: str) -> None:
     conn.commit()
 
 
-def api_calls_in_last_24h(conn: sqlite3.Connection, endpoint: str) -> int:
-    since = (datetime.now() - timedelta(hours=24)).isoformat()
+def get_api_quota(conn: sqlite3.Connection, endpoint: str) -> tuple[int, bool] | None:
+    row = conn.execute("SELECT call_limit, frozen FROM api_quota_state WHERE endpoint = ?", (endpoint,)).fetchone()
+    return (row[0], bool(row[1])) if row else None
+
+
+def set_api_quota(conn: sqlite3.Connection, endpoint: str, call_limit: int, frozen: bool) -> None:
+    conn.execute(
+        "INSERT OR REPLACE INTO api_quota_state (endpoint, call_limit, frozen, updated_at) VALUES (?, ?, ?, ?)",
+        (endpoint, call_limit, int(frozen), datetime.now().isoformat()))
+    conn.commit()
+
+
+def api_calls_in_last_24h(conn: sqlite3.Connection, endpoint: str, hours: float = 24) -> int:
+    since = (datetime.now() - timedelta(hours=hours)).isoformat()
     return conn.execute(
         "SELECT COUNT(*) FROM api_calls WHERE endpoint = ? AND called_at >= ?", (endpoint, since)).fetchone()[0]
 

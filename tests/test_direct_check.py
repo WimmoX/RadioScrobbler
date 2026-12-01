@@ -69,3 +69,42 @@ def test_without_an_allowance_nothing_is_fetched(conn):
     candidate(conn)
     r, searches = make(conn, lambda sp, uri: (_ for _ in ()).throw(AssertionError("fetched")), limit=0)
     assert r.resolve("Muse", "Be With You")[1] == "spotify"
+
+
+def test_api_budget_starts_at_the_seed_and_climbs_by_step(conn):
+    b = quota.ApiBudget(conn)
+    assert b.limit == quota.ApiBudget.SEED and b.allowance() == quota.ApiBudget.SEED
+    b.finish(used_all=True, blocked=False)
+    assert quota.ApiBudget(conn).limit == quota.ApiBudget.SEED + quota.ApiBudget.STEP
+
+
+def test_api_budget_does_not_climb_when_the_allowance_was_not_used_up(conn):
+    quota.ApiBudget(conn).finish(used_all=False, blocked=False)
+    assert quota.ApiBudget(conn).limit == quota.ApiBudget.SEED
+
+
+def test_a_block_freezes_the_limit_just_below_the_ceiling(conn):
+    for _ in range(50):
+        db.log_api_call(conn, "get_track")
+    b = quota.ApiBudget(conn)
+    b.finish(used_all=True, blocked=True)
+    after = quota.ApiBudget(conn)
+    assert (after.limit, after.frozen) == (50 - quota.ApiBudget.MARGIN, True)
+    after.finish(used_all=True, blocked=False)          # frozen: no more climbing
+    assert quota.ApiBudget(conn).limit == 50 - quota.ApiBudget.MARGIN
+
+
+def test_allowance_subtracts_recent_calls(conn):
+    for _ in range(40):
+        db.log_api_call(conn, "get_track")
+    assert quota.ApiBudget(conn).allowance() == quota.ApiBudget.SEED - 40
+
+
+def test_a_quota_refusal_marks_the_resolver_blocked(conn):
+    candidate(conn)
+
+    def blocked(sp, uri):
+        raise quota.QuotaBlocked(60)
+    r, _ = make(conn, blocked)
+    r.resolve("Muse", "Be With You")
+    assert r.direct_blocked

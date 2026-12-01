@@ -7,6 +7,9 @@ the Search budget of the last 24h is (nearly) used up. If Spotify answers
 QUOTA_EXCEEDED, it stops at once and says after how many calls.
 
     python direct_check.py 150
+
+Stays within quota.ApiBudget('get_track'); a block freezes its limit, but a
+manual run never raises it (only match_tracks.py's daily run does).
 """
 import argparse
 import os
@@ -35,7 +38,10 @@ def main():
 
     resolver = Resolver(conn, get_spotify_client(), quota.SearchBudget(conn), find_track_match, progress_every=None)
     resolver.spotify_track = get_track
-    resolver.direct_checks_left = args.count
+    track_budget = quota.ApiBudget(conn, "get_track")
+    resolver.direct_checks_left = min(args.count, track_budget.allowance())
+    print(f"Get Track budget: limit {track_budget.limit}/{track_budget.WINDOW_HOURS}h, "
+          f"{track_budget.allowance()} left; this run: {resolver.direct_checks_left}")
     for item in items:
         if resolver.direct_checks_left <= 0:
             break
@@ -47,6 +53,8 @@ def main():
         if resolver.direct_checks % 25 == 0:
             print(f"  ...{resolver.direct_checks} fetched, {resolver.direct_confirmed} confirmed", flush=True)
 
+    if resolver.direct_blocked:
+        print("Get Track budget: " + track_budget.finish(used_all=False, blocked=True))
     print(f"Done: {resolver.direct_checks} fetched, {resolver.direct_confirmed} confirmed without Search, "
           f"{resolver.direct_checks - resolver.direct_confirmed} not matching or failed. "
           f"Search calls in the last 24h: {db.search_calls_in_last_24h(conn)}, "

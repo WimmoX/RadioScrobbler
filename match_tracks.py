@@ -41,10 +41,6 @@ from sync_playlist import find_track_match, get_spotify_client, get_track
 # run spends its budget in ~8 minutes, so 20 minutes is plenty.
 MAX_BUDGET_WAIT = 20 * 60
 
-# Direct checks per run (RS-020): candidates with a Spotify id are fetched by
-# id instead of searched. Capped while we find out whether GET /tracks has a
-# quota of its own; raise once a few runs show it doesn't hurt Search.
-DIRECT_CHECK_LIMIT = 300
 
 
 def _run(resolver, items, conn, limit, needs_spotify):
@@ -112,6 +108,10 @@ def main():
     sp = get_spotify_client()
     budget = quota.SearchBudget(conn)
     budget.max_wait_seconds = MAX_BUDGET_WAIT
+    # Direct checks (RS-020): candidates with a Spotify id are fetched by id
+    # instead of searched, within a budget that finds its own ceiling.
+    track_budget = quota.ApiBudget(conn, "get_track")
+    direct_allowance = 0
     resolver = Resolver(conn, sp, budget, find_track_match, total=0)
     started = time.monotonic()
 
@@ -131,11 +131,15 @@ def main():
         resolver.allow_fallback = False
         budget.set_bucket("queue", None)
         resolver.spotify_track = get_track
-        resolver.direct_checks_left = DIRECT_CHECK_LIMIT
+        direct_allowance = track_budget.allowance()
+        resolver.direct_checks_left = direct_allowance
         resolver.start_phase("2. Spotify queue (verify + not found by ReccoBeats)", len(spotify_queue))
         _run(resolver, spotify_queue, conn, args.limit, needs_spotify=True)
     budget.finish()
 
+    if direct_allowance or resolver.direct_blocked:
+        print("Get Track budget: " + track_budget.finish(
+            used_all=resolver.direct_checks >= direct_allowance, blocked=resolver.direct_blocked))
     if budget.waited_seconds:
         print(f"Waited {int(budget.waited_seconds)}s in total for the Spotify budget to free up.")
     elapsed = int(time.monotonic() - started)
