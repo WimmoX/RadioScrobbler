@@ -67,3 +67,43 @@ def test_a_real_block_stops_searching_but_does_not_change_the_limit(conn):
     assert b.limit == quota.CALL_LIMIT and b.blocked
     with pytest.raises(quota.QuotaBlocked):
         quota.SearchBudget(conn).check()        # the block survives into the next run
+
+
+def _age_calls(conn, minutes_left):
+    """Make every logged call expire `minutes_left` minutes from now."""
+    from datetime import datetime, timedelta
+    at = (datetime.now() - timedelta(hours=24) + timedelta(minutes=minutes_left)).isoformat()
+    conn.execute("UPDATE search_calls SET called_at = ?", (at,))
+
+
+def test_without_a_wait_allowance_a_full_budget_raises_at_once(conn):
+    b = budget(conn, limit=5)
+    log(conn, 5, "queue")
+    slept = []
+    b._sleep = slept.append
+    with pytest.raises(quota.QuotaExhausted):
+        b.check()
+    assert slept == []
+
+
+def test_waits_for_yesterdays_calls_to_expire_when_allowed(conn):
+    b = budget(conn, limit=5)
+    log(conn, 5, "queue")
+    _age_calls(conn, 2)                         # they leave the window in 2 minutes
+    b.max_wait_seconds = 600
+
+    def fake_sleep(seconds):                    # time passes: the calls expire
+        conn.execute("DELETE FROM search_calls")
+    b._sleep = fake_sleep
+    b.check()                                   # no exception: it waited
+    assert 100 < b.waited_seconds < 130
+
+
+def test_does_not_wait_longer_than_allowed(conn):
+    b = budget(conn, limit=5)
+    log(conn, 5, "queue")
+    _age_calls(conn, 30)                        # 30 minutes away
+    b.max_wait_seconds = 600                    # only 10 allowed
+    b._sleep = lambda s: pytest.fail("should not sleep")
+    with pytest.raises(quota.QuotaExhausted):
+        b.check()

@@ -7,6 +7,7 @@ LessonsLearned.md RS-010), but on 2026-09-24 a real QUOTA_EXCEEDED came at
 and never changes by itself. A real block still stops all Search calls until
 Spotify's Retry-After has passed.
 """
+import time
 from datetime import datetime, timedelta
 
 import db
@@ -51,6 +52,16 @@ class SearchBudget:
         self._hit_real_block = False
         self.bucket: str | None = None
         self.bucket_share: float | None = None
+        # How long this run may wait, in total, for yesterday's calls to drop
+        # out of the rolling window (0 = never wait). A daily run starts ~24h
+        # after the previous one spent its budget, so without waiting it finds
+        # the budget still full and Spotify only gets asked every other day
+        # (seen 2026-11-28..12-01). Waiting lets each freed slot be reused at
+        # once, so the calls stay at the same time of day and never exceed
+        # the limit.
+        self.max_wait_seconds = 0
+        self.waited_seconds = 0.0
+        self._sleep = time.sleep
 
     def set_bucket(self, name: str | None, share: float | None = None) -> None:
         """Tag the following calls with a bucket, optionally capped at `share`
@@ -68,12 +79,30 @@ class SearchBudget:
         """The overall self-imposed limit is used up right now."""
         return db.search_calls_in_last_24h(self.conn) >= self.limit
 
+    def wait_for_room(self) -> bool:
+        """True if there is room for a call, after waiting (within what is left
+        of max_wait_seconds) for the oldest call to leave the 24h window."""
+        while self.exhausted():
+            oldest = db.oldest_search_call_in_last_24h(self.conn)
+            if oldest is None:
+                return False
+            wait = (oldest + timedelta(hours=24) - datetime.now()).total_seconds() + 1
+            if self.waited_seconds + max(wait, 0) > self.max_wait_seconds:
+                return False
+            if wait > 0:
+                if wait > 30:
+                    print(f"  Spotify budget full; waiting {int(wait)}s for yesterday's calls to expire...",
+                          flush=True)
+                self._sleep(wait)
+                self.waited_seconds += wait
+        return True
+
     def check(self) -> None:
         """Raise QuotaBlocked/QuotaExhausted if we shouldn't make a Search call right now."""
         if self.blocked_until and self.blocked_until > datetime.now():
             remaining = int((self.blocked_until - datetime.now()).total_seconds())
             raise QuotaBlocked(remaining)
-        if db.search_calls_in_last_24h(self.conn) >= self.limit:
+        if not self.wait_for_room():
             raise QuotaExhausted()
         if self.bucket and self.bucket_share is not None:
             if db.search_calls_in_last_24h(self.conn, self.bucket) >= int(self.bucket_share * self.limit):

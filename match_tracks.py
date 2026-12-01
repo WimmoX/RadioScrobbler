@@ -36,6 +36,10 @@ from resolve import Resolver
 from stations import STATIONS
 from sync_playlist import find_track_match, get_spotify_client
 
+# Seconds this run may wait in total for yesterday's Search calls to leave
+# the rolling 24h window (see quota.SearchBudget.max_wait_seconds). The daily
+# run spends its budget in ~8 minutes, so 20 minutes is plenty.
+MAX_BUDGET_WAIT = 20 * 60
 
 
 def _run(resolver, items, conn, limit, needs_spotify):
@@ -102,6 +106,7 @@ def main():
 
     sp = get_spotify_client()
     budget = quota.SearchBudget(conn)
+    budget.max_wait_seconds = MAX_BUDGET_WAIT
     resolver = Resolver(conn, sp, budget, find_track_match, total=0)
     started = time.monotonic()
 
@@ -113,7 +118,7 @@ def main():
 
     # 2. one Spotify queue, most played first: candidates to verify plus what
     #    ReccoBeats could not find. Re-read: step 1 turned many NEW into VERIFY.
-    if keep_going and not budget.blocked and not budget.exhausted():
+    if keep_going and not budget.blocked and budget.wait_for_room():
         now = datetime.now()
         spotify_queue = [i for i in mq.build_queue(conn, stations, args.days)
                          if i.state in (mq.NEW, mq.VERIFY) and not i.expired(now)]
@@ -124,6 +129,8 @@ def main():
         _run(resolver, spotify_queue, conn, args.limit, needs_spotify=True)
     budget.finish()
 
+    if budget.waited_seconds:
+        print(f"Waited {int(budget.waited_seconds)}s in total for the Spotify budget to free up.")
     elapsed = int(time.monotonic() - started)
     print(f"Done in {elapsed // 60}m{elapsed % 60:02d}s: {resolver.new_lookups} new lookups "
           f"({resolver.spotify_lookups} Spotify, {resolver.reccobeats_lookups} ReccoBeats)")

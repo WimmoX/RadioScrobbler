@@ -725,6 +725,14 @@ def log_search_call(conn: sqlite3.Connection, bucket: str | None = None) -> None
     conn.commit()
 
 
+def oldest_search_call_in_last_24h(conn: sqlite3.Connection) -> datetime | None:
+    """When the oldest call still inside the rolling window was made (it frees
+    a slot in the budget 24h after that), or None if the window is empty."""
+    since = (datetime.now() - timedelta(hours=24)).isoformat()
+    row = conn.execute("SELECT MIN(called_at) FROM search_calls WHERE called_at >= ?", (since,)).fetchone()
+    return datetime.fromisoformat(row[0]) if row and row[0] else None
+
+
 def search_calls_in_last_24h(conn: sqlite3.Connection, bucket: str | None = None) -> int:
     since = (datetime.now() - timedelta(hours=24)).isoformat()
     if bucket is None:
