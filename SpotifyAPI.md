@@ -44,6 +44,16 @@ naslag-versie daarvan.
   blokkade werkten playlists lezen/toevoegen/verwijderen gewoon door. Ga er
   dus niet vanuit dat "quota op" betekent dat de hele API potdicht zit —
   test het per endpoint-categorie.
+  **Officieel bevestigd** (pagina "Quota modes", gelezen 2026-12-01):
+  "Endpoints are grouped into quota buckets and requests to endpoints in the
+  same bucket count toward a shared limit. The specific groupings and limits
+  are subject to change." Welke endpoints samen in een bucket zitten en hoe
+  groot die zijn, publiceert Spotify niet. Of `GET /v1/tracks/{id}` in de
+  Search-bucket zit, is dus alleen proefondervindelijk vast te stellen
+  (RS-020).
+- **Quota per developer-account** (blog 2026-07-23): sinds 23 juli 2026
+  delen alle Development Mode-apps (max. 25 Client ID's) van één
+  developer-account één quota. Extra apps aanmaken levert geen extra budget op.
 
 ## Endpoints: wat werkt, wat niet (voor Development Mode)
 
