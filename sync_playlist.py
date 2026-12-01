@@ -127,6 +127,12 @@ def find_track_match(sp: spotipy.Spotify, artist: str, title: str, budget: quota
     return best
 
 
+def get_track(sp: spotipy.Spotify, uri: str) -> dict | None:
+    """Spotify's own track item for an id (GET /v1/tracks/{id}, not Search;
+    the batch variant is 403 in Development Mode, see SpotifyAPI.md)."""
+    return _call_with_retry(sp.track, uri.split(":")[-1])
+
+
 def filter_liked(sp: spotipy.Spotify, uris: list[str]) -> set[str]:
     """Return the subset of `uris` that are saved in the user's Liked Songs."""
     liked = set()

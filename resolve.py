@@ -14,12 +14,19 @@ about one source, and is only recorded for the source that actually looked.
   - Spotify was never asked -> nothing recorded for Spotify
 A ReccoBeats hit is stored as an *unverified* Spotify match (see
 track_services.verified) and is retried on Spotify in a later run.
+
+Direct check (match_tracks.py only, RS-020): a track that already has an
+unverified Spotify id (from relisten.nl or ReccoBeats) is first fetched by
+that id (GET /v1/tracks/{id}) instead of searched. If Spotify's own title and
+artist for it match the radio text, that counts as verified and no Search
+call is spent; if not, the normal Search runs as before.
 """
 import time
 
 import db
 import quota
 import reccobeats
+from matching import best_candidate_variants
 
 PROGRESS_EVERY = 200
 MAX_FAILURES_IN_A_ROW = 3
@@ -48,10 +55,16 @@ class Resolver:
         self._spotify_failures_in_a_row = 0
         self._reccobeats_failures_in_a_row = 0
         self.started = time.monotonic()
+        # Direct check: `spotify_track(sp, uri)` returns Spotify's track item
+        # for a candidate id. Off (0) unless a caller sets a per-run allowance.
+        self.spotify_track = None
+        self.direct_checks_left = 0
+        self.direct_checks = 0
+        self.direct_confirmed = 0
 
     @property
     def new_lookups(self) -> int:
-        return self.spotify_lookups + self.reccobeats_lookups
+        return self.spotify_lookups + self.reccobeats_lookups + self.direct_confirmed
 
     def resolve(self, artist: str, title: str) -> tuple[str | None, str]:
         result = self._resolve(artist, title)
@@ -70,6 +83,11 @@ class Resolver:
         is_cached, uri = db.get_cached_match(self.conn, artist, title)
         if is_cached:
             return uri, "cached"
+
+        if uri and self.spotify_available and self.spotify_track and self.direct_checks_left > 0:
+            confirmed = self._direct_check(artist, title, uri)
+            if confirmed:
+                return confirmed, "direct"
 
         if self.spotify_available:
             try:
@@ -127,6 +145,29 @@ class Resolver:
         )
         return match["uri"], "reccobeats"
 
+    def _direct_check(self, artist: str, title: str, uri: str) -> str | None:
+        """Fetch the candidate by id; its (Spotify-given) uri, stored as verified,
+        if it matches the radio text, else None."""
+        self.direct_checks_left -= 1
+        self.direct_checks += 1
+        try:
+            item = self.spotify_track(self.sp, uri)
+        except (quota.QuotaBlocked, quota.QuotaExhausted):
+            # Unknown whether this endpoint shares Search's quota; stop direct
+            # checks for this run and let Search find out for itself.
+            print("  Spotify refused the direct track lookup (quota); no more direct checks this run",
+                  flush=True)
+            self.direct_checks_left = 0
+            return None
+        except Exception as e:                     # 404 for a dead id, 5xx, timeout: just search
+            print(f"  direct check failed for {artist} - {title}: {type(e).__name__}", flush=True)
+            return None
+        if not item or not best_candidate_variants([item], artist, title)[0]:
+            return None
+        db.save_match(self.conn, artist, title, item["uri"], item["name"], [a["name"] for a in item["artists"]])
+        self.direct_confirmed += 1
+        return item["uri"]
+
     def start_phase(self, name: str, total: int) -> None:
         """Begin a new batch of tracks: progress lines count from zero again."""
         self.total = total
@@ -138,5 +179,5 @@ class Resolver:
             elapsed = int(time.monotonic() - self.started)
             of = f"/{self.total}" if self.total else ""
             print(f"  ...{self.processed}{of} tracks handled ({self.spotify_lookups} Spotify, "
-                  f"{self.reccobeats_lookups} ReccoBeats lookups), {elapsed // 60}m{elapsed % 60:02d}s",
+                  f"{self.reccobeats_lookups} ReccoBeats lookups, {self.direct_confirmed} direct), {elapsed // 60}m{elapsed % 60:02d}s",
                   flush=True)

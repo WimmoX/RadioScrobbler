@@ -488,3 +488,13 @@ de Spotify-fase werd overgeslagen. Halve doorvoer, zonder foutmelding. Fix
 plekje direct; de calls blijven zo elke dag op hetzelfde tijdstip.
 → Bij een rollend budget en een vast schema: kijk in de logs of het budget
 echt élke run gebruikt wordt, niet alleen of de run slaagt.
+
+**RS-020 — Een kandidaat-id opvragen is goedkoper dan zoeken (experiment,
+2026-12-01).** In de run van 29 nov had 44% van de Spotify-wachtrij al een
+Spotify-id van relisten.nl, en toch kostte elk 1–2 Search-calls. Nu haalt
+`match_tracks.py` zo'n id eerst op met `GET /v1/tracks/{id}` (max. 300 per
+run, `DIRECT_CHECK_LIMIT`); klopt Spotify's eigen titel/artiest met de
+radiotekst, dan is hij bevestigd zonder Search. Open: of dit endpoint een
+eigen quota heeft. Houd de eerste runs in de gaten (regel "Direct checks" in
+het log en het dagrapport): blijft Search daarna ~675 calls halen zonder
+`QUOTA_EXCEEDED`, dan kan de limiet omhoog.

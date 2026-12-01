@@ -71,7 +71,8 @@ def parse_log(text: str) -> dict:
         info["failed"].append(m.group(1))
     patterns = {
         "queue": r"(\d+) tracks \(.*?\): (\d+) new, (\d+) to verify, (\d+) settled by Spotify; (\d+) one-off",
-        "lookups": r"Done in (\S+): (\d+) new lookups \((\d+) Spotify, (\d+) ReccoBeats\)",
+        "lookups": r"Done in (\S+): (\d+) new lookups \((\d+) Spotify, (\d+) ReccoBeats",
+        "direct": r"Direct checks: (\d+) candidate ids fetched, (\d+) confirmed without Search",
         "overall": r"Overall: (\d+) confirmed by Spotify, (\d+) candidates awaiting Spotify",
         "relisten": r"^(\d+) relisten songs to resolve",
         "relisten_done": r"(\d+) candidate matches stored, (\d+) without a Spotify link",
@@ -243,7 +244,7 @@ def render(info: dict, d: dict, failures: int) -> tuple[str, str, str]:
     queue = info["queue"]
     in_queue = (queue[1] + queue[2]) if queue else None
     budget = d["budget"]
-    per_day = info["lookups"][2] if info["lookups"] else None
+    per_day = (info["lookups"][2] + (info["direct"][1] if info["direct"] else 0)) if info["lookups"] else None
 
     rows = []
     # Header
@@ -389,6 +390,10 @@ def render(info: dict, d: dict, failures: int) -> tuple[str, str, str]:
     if info["lookups"]:
         lk = info["lookups"]
         m_lines.append(f"Deze run: {n(lk[1])} nieuwe lookups ({n(lk[2])} Spotify, {n(lk[3])} ReccoBeats) in {lk[0]}.")
+    if info["direct"]:
+        dc = info["direct"]
+        m_lines.append(f"Directe check: {n(dc[0])} kandidaat-id's opgevraagd, <b>{n(dc[1])}</b> bevestigd zonder "
+                       f"zoekactie, de rest ging naar Search.")
     if info["relisten"]:
         done = info["relisten_done"]
         m_lines.append(f"relisten.nl: {info['relisten'][0]} nieuwe liedjes"

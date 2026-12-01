@@ -34,12 +34,17 @@ import matching_queue as mq
 import quota
 from resolve import Resolver
 from stations import STATIONS
-from sync_playlist import find_track_match, get_spotify_client
+from sync_playlist import find_track_match, get_spotify_client, get_track
 
 # Seconds this run may wait in total for yesterday's Search calls to leave
 # the rolling 24h window (see quota.SearchBudget.max_wait_seconds). The daily
 # run spends its budget in ~8 minutes, so 20 minutes is plenty.
 MAX_BUDGET_WAIT = 20 * 60
+
+# Direct checks per run (RS-020): candidates with a Spotify id are fetched by
+# id instead of searched. Capped while we find out whether GET /tracks has a
+# quota of its own; raise once a few runs show it doesn't hurt Search.
+DIRECT_CHECK_LIMIT = 300
 
 
 def _run(resolver, items, conn, limit, needs_spotify):
@@ -125,6 +130,8 @@ def main():
         resolver.spotify_available = True
         resolver.allow_fallback = False
         budget.set_bucket("queue", None)
+        resolver.spotify_track = get_track
+        resolver.direct_checks_left = DIRECT_CHECK_LIMIT
         resolver.start_phase("2. Spotify queue (verify + not found by ReccoBeats)", len(spotify_queue))
         _run(resolver, spotify_queue, conn, args.limit, needs_spotify=True)
     budget.finish()
@@ -133,7 +140,11 @@ def main():
         print(f"Waited {int(budget.waited_seconds)}s in total for the Spotify budget to free up.")
     elapsed = int(time.monotonic() - started)
     print(f"Done in {elapsed // 60}m{elapsed % 60:02d}s: {resolver.new_lookups} new lookups "
-          f"({resolver.spotify_lookups} Spotify, {resolver.reccobeats_lookups} ReccoBeats)")
+          f"({resolver.spotify_lookups} Spotify, {resolver.reccobeats_lookups} ReccoBeats, "
+          f"{resolver.direct_confirmed} direct)")
+    if resolver.direct_checks:
+        print(f"Direct checks: {resolver.direct_checks} candidate ids fetched, {resolver.direct_confirmed} confirmed "
+              f"without Search, {resolver.direct_checks - resolver.direct_confirmed} left to Search")
     if resolver.spotify_errors or resolver.reccobeats_errors:
         print(f"Not answered (nothing recorded, next run asks again): {resolver.spotify_errors} Spotify, "
               f"{resolver.reccobeats_errors} ReccoBeats")
