@@ -18,7 +18,7 @@ from dotenv import load_dotenv
 
 import db
 import relisten
-from scraper import get_recent_plays
+from scraper import SKIP_TRACKS, get_recent_plays, is_skipped
 from stations import RELISTEN_SLUGS, STATIONS
 
 
@@ -49,7 +49,11 @@ def main():
         db.save_relisten_songs(conn, plays)
     else:
         plays = get_recent_plays(station_slug, days=args.days)
+    plays = [p for p in plays if not is_skipped(station_slug, p.artist, p.title)]
     new = db.save_plays(conn, station_slug, plays)
+    purged = db.delete_plays(conn, station_slug, SKIP_TRACKS.get(station_slug, ()))
+    if purged:
+        print(f"{station_slug}: removed {purged} stored plays on the skip list (scraper.SKIP_TRACKS)")
     print(f"{station_slug} via {source}: {len(plays)} plays fetched, {new} new "
           f"({len(plays) - new} already known)")
 

@@ -25,3 +25,14 @@ def test_copy_match_gives_the_same_answer_to_another_spelling(conn):
     db.save_match(conn, "A", "Song", "spotify:track:1", "Song", ["A"], source="spotify")
     db.copy_match(conn, "A", "Song", [("A.", "Song")])
     assert db.get_cached_match(conn, "A.", "Song") == (True, "spotify:track:1")
+
+
+def test_delete_plays_removes_only_that_station_and_pair(conn):
+    from datetime import datetime
+    from scraper import Play
+    t = datetime(2026, 12, 1, 10, 0)
+    db.save_plays(conn, "zeilsteen", [Play("app1", "0", t), Play("Muse", "Be With You", t.replace(hour=11))])
+    db.save_plays(conn, "radio2", [Play("APP1", "0", t)])
+    assert db.delete_plays(conn, "zeilsteen", {("app1", "0")}) == 1
+    rows = conn.execute("SELECT station_slug, artist FROM plays ORDER BY 1, 2").fetchall()
+    assert rows == [("radio2", "APP1"), ("zeilsteen", "Muse")]

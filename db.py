@@ -376,6 +376,19 @@ def save_plays(conn: sqlite3.Connection, station_slug: str, plays) -> int:
     return len(new_rows)
 
 
+def delete_plays(conn: sqlite3.Connection, station_slug: str, pairs) -> int:
+    """Delete a station's plays of these (artist, title) pairs, case-insensitively.
+    Returns how many rows went."""
+    deleted = 0
+    for artist, title in pairs:
+        deleted += conn.execute(
+            "DELETE FROM plays WHERE station_slug = ? AND lower(artist) = ? AND lower(title) = ?",
+            (station_slug, artist.lower(), title.lower()),
+        ).rowcount
+    conn.commit()
+    return deleted
+
+
 def save_relisten_songs(conn: sqlite3.Connection, plays) -> None:
     """Remember relisten's song id per (artist, title) for plays that carry one."""
     conn.executemany(

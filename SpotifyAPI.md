@@ -37,7 +37,7 @@ naslag-versie daarvan.
   calls — zie "Search-strategie" hieronder). Tweede datapunt (2026-09-24):
   `QUOTA_EXCEEDED` bij ~700 calls in 24 uur. Sindsdien een **vaste** limiet
   van **650 calls per rollende 24u** (`quota.CALL_LIMIT`), die niet meer
-  vanzelf omhoog of omlaag gaat. (Daarvoor: zelf-calibrerend, start 300,
+  vanzelf omhoog of omlaag gaat; sinds 2026-12-01 met de hand naar **675**. (Daarvoor: zelf-calibrerend, start 300,
   +25 per run die de limiet opmaakte — zie RS-010.)
 - **Quota-buckets**: verschillende soorten endpoints lijken een apart
   budget te hebben. Empirisch bevestigd: tijdens een actieve Search-quota-
@@ -127,7 +127,7 @@ juist wél bevat). Gebruik een niet-lege, onmogelijke waarde zoals `[999]`.
 1. **Cache elke match lokaal, zoek nooit twee keer hetzelfde op** (zie
    `track_match`/`tracks` in `db.py`). Dit is de eigenlijke oplossing tegen
    quota-problemen, niet "trager gaan".
-2. **Vast budget net onder het gemeten plafond** — zie `quota.py` (650/24u).
+2. **Vast budget net onder het gemeten plafond** — zie `quota.py` (675/24u).
    Spotify publiceert de limiet niet en kan 'm wijzigen; een echte blokkade
    stopt alle Search-calls tot `Retry-After`.
 3. **Bij Search-uitval overschakelen op ReccoBeats** (zie `reccobeats.py`)

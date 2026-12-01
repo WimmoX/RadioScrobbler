@@ -71,8 +71,8 @@ De functies in `db.py` nemen en geven nog steeds de id's van een dienst (Spotify
 
 ### Scripts
 - **`quota.py`** (geen los script, een module) — `SearchBudget`: vast
-  budget van 650 Spotify Search-calls per rollende 24u (`CALL_LIMIT`, sinds
-  2026-09-24; daarvoor zelf-calibrerend, zie RS-010 in `LessonsLearned.md`). Gebruikt door `sync_playlist.py`/`build_playlist.py`
+  budget van 675 Spotify Search-calls per rollende 24u (`CALL_LIMIT`; 650 van
+  2026-09-24 tot 2026-12-01; daarvoor zelf-calibrerend, zie RS-010 in `LessonsLearned.md`). Gebruikt door `sync_playlist.py`/`build_playlist.py`
   vóór elke nieuwe matching-poging.
 - **`matching.py`** (module) — de tekst-matchlogica (`best_candidate()`,
   titel-/artiestvergelijking) losgetrokken uit `sync_playlist.py` zodat

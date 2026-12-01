@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 
 import db
 
-CALL_LIMIT = 650
+CALL_LIMIT = 675   # measured ceiling ~700/24h (2026-09-24); 650 until 2026-12-01
 
 
 class QuotaExhausted(Exception):

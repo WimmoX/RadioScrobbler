@@ -22,6 +22,17 @@ JINGLE_PREFIXES = {
     "pingclass": ("pinguin",),
 }
 
+# Exact (artist, title) pairs a station logs that are not music: placeholders,
+# idents. Compared case-insensitively. Per station, like JINGLE_PREFIXES.
+# scrape.py never stores them and removes any that are already stored.
+SKIP_TRACKS = {
+    "zeilsteen": {("app1", "0")},       # OnlineRadioBox placeholder, ~10x a day
+}
+
+
+def is_skipped(station: str, artist: str, title: str) -> bool:
+    return (artist.strip().lower(), title.strip().lower()) in SKIP_TRACKS.get(station, set())
+
 
 @dataclass
 class Play:

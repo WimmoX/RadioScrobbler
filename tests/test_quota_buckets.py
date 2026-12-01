@@ -27,7 +27,7 @@ def test_a_capped_bucket_stops_at_its_share_without_touching_the_real_limit(conn
 
 def test_the_limit_is_fixed_and_does_not_rise_after_using_it_up(conn):
     b = quota.SearchBudget(conn)
-    assert b.limit == quota.CALL_LIMIT == 650
+    assert b.limit == quota.CALL_LIMIT == 675
     b.set_bucket("verify", None)
     log(conn, quota.CALL_LIMIT, "new")
     with pytest.raises(quota.QuotaExhausted) as excinfo:

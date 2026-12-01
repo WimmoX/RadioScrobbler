@@ -358,7 +358,7 @@ reason in a UI, and ReccoBeats-only stations of the queue in scheduled jobs (RS-
   count double") can wait until there is evidence it helps.
 - One shared ordering used by match_tracks.py, playlist sync, scheduled jobs and the
   ReccoBeats matching — no per-command ranking logic.
-- Spotify Search budget (a fixed 650 calls per 24h since 2026-09-24, see
+- Spotify Search budget (a fixed 675 calls per 24h since 2026-12-01, 650 before, see
   LessonsLearned RS-017): fixed 80% for tracks with no id at all, 20% for verifying
   existing candidates (ReccoBeats or Relisten). Each bucket is ordered by
   priority internally. Suggested addition: budget a bucket does not use flows to

@@ -49,7 +49,7 @@ is still there but no longer updated.)
   tempo and more, free and without an API key. See `RECCOBEATS.md`.
 - 📊 **Spotify quota budget** — Spotify doesn't publish its Development Mode
   Search limit; we measured it (~700 calls/24h) and stay under it with a
-  fixed 650 (and remember when we've been blocked, so we don't hammer the
+  fixed 675 (and remember when we've been blocked, so we don't hammer the
   API for nothing).
 - 🔄 **ReccoBeats as a matching fallback** — if Spotify's Search is
   temporarily unavailable, matching keeps going via ReccoBeats instead of
