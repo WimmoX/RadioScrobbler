@@ -498,3 +498,7 @@ radiotekst, dan is hij bevestigd zonder Search. Open: of dit endpoint een
 eigen quota heeft. Houd de eerste runs in de gaten (regel "Direct checks" in
 het log en het dagrapport): blijft Search daarna ~675 calls halen zonder
 `QUOTA_EXCEEDED`, dan kan de limiet omhoog.
+*Meting 2026-12-01 ±23:00:* met 650 Search-calls in het venster (gemeten
+plafond ~700) gingen 150 `GET /v1/tracks/{id}`-calls achter elkaar zonder
+één 429; samen ~800. Get Track zit dus vrijwel zeker **niet** in de
+Search-bucket. 148 van de 150 kandidaten (99%) werden bevestigd.

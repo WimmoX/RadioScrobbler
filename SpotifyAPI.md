@@ -50,7 +50,9 @@ naslag-versie daarvan.
   are subject to change." Welke endpoints samen in een bucket zitten en hoe
   groot die zijn, publiceert Spotify niet. Of `GET /v1/tracks/{id}` in de
   Search-bucket zit, is dus alleen proefondervindelijk vast te stellen
-  (RS-020).
+  (RS-020). Meting 2026-12-01: 150 Get Track-calls bovenop 650 Search-calls
+  (samen ~800, boven het Search-plafond van ~700) gaven geen 429: Get Track
+  heeft vrijwel zeker een eigen bucket. Grootte daarvan: onbekend.
 - **Quota per developer-account** (blog 2026-07-23): sinds 23 juli 2026
   delen alle Development Mode-apps (max. 25 Client ID's) van één
   developer-account één quota. Extra apps aanmaken levert geen extra budget op.
