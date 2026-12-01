@@ -476,3 +476,15 @@ uitgevoerd zou bij herhalen een nummer dubbel kunnen toevoegen. Mislukte
 calls tellen mee in het budget, omdat niet bekend is of Spotify ze meetelt.
 → Elke externe API krijgt dezelfde drie uitkomsten: antwoord, "niets
 gevonden" (mag gecachet), en "geen antwoord" (mag nooit gecachet).
+
+**RS-019 — Een rollend 24-uursvenster plus een run elke 24 uur = om de dag
+zoeken.** Na de verhuizing naar de NAS (dagelijks 10:00) deed Spotify Search
+alleen op 29 nov en 1 dec iets; 28 en 30 nov: 0 calls. De run van gisteren
+gaf zijn 650 calls uit tussen 10:02 en 10:09; de matching van vandaag begint
+om ±10:02, als die calls nét geen 24 uur oud zijn, dus het budget leek vol en
+de Spotify-fase werd overgeslagen. Halve doorvoer, zonder foutmelding. Fix
+(2026-12-01): `SearchBudget.wait_for_room()` wacht (in `match_tracks.py` max.
+20 min per run) tot de oudste call uit het venster valt en gebruikt elk vrij
+plekje direct; de calls blijven zo elke dag op hetzelfde tijdstip.
+→ Bij een rollend budget en een vast schema: kijk in de logs of het budget
+echt élke run gebruikt wordt, niet alleen of de run slaagt.
