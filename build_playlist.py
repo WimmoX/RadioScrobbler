@@ -10,6 +10,12 @@ to a log file under logs/ instead.
 it has none is skipped and the next one down the ranking takes its place, so
 the playlist really gets N tracks (scanning at most N x LOOKAHEAD candidates).
 
+Every run puts the playlist in ranking order (most played first) by replacing
+its contents in one call. Before that it reads the real playlist: a track of
+ours you removed in Spotify goes on this playlist's blocklist and never comes
+back; tracks you added yourself stay, at the bottom. Liked tracks get no
+special treatment (since 2026-12-02): out of the top, out of the playlist.
+
 Examples:
     # vrijdagavond top 30
     python build_playlist.py "RadioScrobbler - Vrijdagavond" --daynr 5 --daypart 3
@@ -28,10 +34,14 @@ import db
 import quota
 from resolve import Resolver
 from stations import STATIONS
-from sync_playlist import filter_liked, find_track_match, get_or_create_playlist, get_spotify_client, _batched
+from resync_playlist import get_playlist_tracks
+from sync_playlist import _batched, _call_with_retry, find_track_match, get_or_create_playlist, get_spotify_client
 
 LOG_DIR = "logs"
 LOOKAHEAD = 5   # look at most this many times --top candidates for tracks that have an id
+# More tracks than this missing from the real playlist at once looks like a
+# read error or a cleared playlist, not hand-picked removals: don't blocklist.
+MAX_MANUAL_REMOVALS = 20
 
 
 def top_tracks(conn, daynrs, dayparts, exclude_stations, limit, stations=()):
@@ -63,25 +73,38 @@ def top_tracks(conn, daynrs, dayparts, exclude_stations, limit, stations=()):
     return conn.execute(query, [*params, limit]).fetchall()
 
 
-def pick_tracks(resolver, candidates, top, log_lines=None):
+def pick_tracks(resolver, candidates, top, log_lines=None, blocked=frozenset()):
     """Walk `candidates` (artist, title, plays), most played first, and keep the
     ones that resolve to a Spotify id until `top` distinct ones are found.
+    Blocked uris are skipped, so the next one down takes their place.
     Returns (uris in ranking order, number of candidates looked at)."""
     notes = {"cached": " (cached)", "reccobeats": "  (via ReccoBeats)",
              "candidate": "  (ReccoBeats-kandidaat, nog niet door Spotify bevestigd)",
-             "untried": "  (niet geprobeerd: Spotify niet beschikbaar)"}
+             "untried": "  (niet geprobeerd: Spotify niet beschikbaar)",
+             "blocked": "  (op de blocklist, overgeslagen)"}
     uris, scanned = [], 0
     for artist, title, plays in candidates:
         if len(uris) >= top:
             break
         scanned += 1
         uri, how = resolver.resolve(artist, title)
-        if uri and uri not in uris:
+        if uri in blocked:
+            how = "blocked"
+        elif uri and uri not in uris:
             uris.append(uri)
         if log_lines is not None:
             log_lines.append(f"{'OK  ' if uri else 'MISS'}  {plays:3}x  {artist} - {title}" +
                              (f"  -> {uri}" if uri and how != "cached" else "") + notes.get(how, ""))
     return uris, scanned
+
+
+def arrange(ordered, actual, known, blocked):
+    """The playlist as it should be: the ranking (most played first), then the
+    tracks someone added by hand in Spotify (in their order, unless blocked).
+    Returns (final uris, hand-added uris)."""
+    ranked = set(ordered)
+    by_hand = [u for u in dict.fromkeys(actual) if u not in known and u not in ranked and u not in blocked]
+    return list(ordered) + by_hand, by_hand
 
 
 def _slugify(name: str) -> str:
@@ -123,7 +146,19 @@ def main():
                  f"exclude={args.exclude_station}), "
                  f"gezocht naar {args.top} nummers met een Spotify-id"]
 
-    ordered_uris, scanned = pick_tracks(resolver, candidates, args.top, log_lines)
+    playlist_id = get_or_create_playlist(sp, conn, playlist_key, args.playlist_name)
+    actual = list(get_playlist_tracks(sp, playlist_id))          # real order on Spotify
+    known_uris = db.get_playlist_tracks(conn, playlist_key)      # what we put there
+    removed_by_hand = known_uris - set(actual)
+    if len(removed_by_hand) > MAX_MANUAL_REMOVALS:
+        print(f"Let op: {len(removed_by_hand)} van onze nummers ontbreken op Spotify; dat lijkt geen handwerk, "
+              f"dus niets op de blocklist gezet.")
+    elif removed_by_hand:
+        db.add_to_blocklist(conn, playlist_key, list(removed_by_hand))
+        log_lines.append(f"Zelf verwijderd in Spotify, nu op de blocklist: {len(removed_by_hand)}")
+    blocked_uris = db.get_blocklist(conn, playlist_key)
+
+    ordered_uris, scanned = pick_tracks(resolver, candidates, args.top, log_lines, blocked_uris)
     desired_uris = set(ordered_uris)
     budget.finish()
     if not resolver.spotify_available:
@@ -131,20 +166,17 @@ def main():
                           f"(limit={budget.limit}/24h, blocked_until={budget.blocked_until}); "
                           f"{resolver.reccobeats_lookups} tracks looked up via ReccoBeats instead")
 
-    known_uris = db.get_playlist_tracks(conn, playlist_key)
-    blocked_uris = db.get_blocklist(conn, playlist_key)
-    to_add = list(desired_uris - known_uris - blocked_uris)
-    remove_candidates = list(known_uris - desired_uris)
-    liked_uris = filter_liked(sp, remove_candidates) if remove_candidates else set()
-    to_remove = [uri for uri in remove_candidates if uri not in liked_uris]
-
-    playlist_id = get_or_create_playlist(sp, conn, playlist_key, args.playlist_name)
-    for batch in _batched(to_remove):
-        sp.playlist_remove_all_occurrences_of_items(playlist_id, batch)
-    for batch in _batched(to_add):
-        sp.playlist_add_items(playlist_id, batch)
-    db.remove_playlist_tracks(conn, playlist_key, to_remove)
-    db.add_playlist_tracks(conn, playlist_key, to_add)
+    final, added_by_hand = arrange(ordered_uris, actual, known_uris, blocked_uris)
+    to_add = [u for u in ordered_uris if u not in set(actual)]
+    to_remove = [u for u in dict.fromkeys(actual) if u not in set(final)]
+    reordered = final != actual
+    if reordered:
+        batches = list(_batched(final))
+        _call_with_retry(sp.playlist_replace_items, playlist_id, batches[0] if batches else [])
+        for batch in batches[1:]:
+            _call_with_retry(sp.playlist_add_items, playlist_id, batch)
+    db.remove_playlist_tracks(conn, playlist_key, [u for u in known_uris if u not in desired_uris])
+    db.add_playlist_tracks(conn, playlist_key, [u for u in ordered_uris if u not in known_uris])
 
     os.makedirs(LOG_DIR, exist_ok=True)
     log_path = os.path.join(LOG_DIR, f"{playlist_key}_{datetime.now():%Y%m%d_%H%M%S}.log")
@@ -156,7 +188,10 @@ def main():
     if not resolver.spotify_available:
         print(f"Spotify Search unavailable this run — used ReccoBeats where possible; "
               f"unverified matches will retry Spotify next run.")
-    print(f"Playlist '{args.playlist_name}': +{len(to_add)} -{len(to_remove)} (nu {len(desired_uris)} totaal)")
+    print(f"Playlist '{args.playlist_name}': +{len(to_add)} -{len(to_remove)} (nu {len(final)} totaal)"
+          + ("" if reordered else ", volgorde klopte al"))
+    if added_by_hand or removed_by_hand:
+        print(f"Zelf toegevoegd (blijft onderaan): {len(added_by_hand)}; zelf verwijderd: {len(removed_by_hand)}")
     print(f"Link: https://open.spotify.com/playlist/{playlist_id}")
     print(f"Details per nummer: {log_path}")
 

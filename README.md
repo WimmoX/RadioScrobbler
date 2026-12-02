@@ -40,10 +40,11 @@ is still there but no longer updated.)
 - 🧠 **Smart, not wasteful** — every track only ever gets looked up on
   Spotify once (local cache), and only the *diff* gets sent to Spotify
   instead of rebuilding the whole playlist every run.
+- 🥇 **Always in ranking order** — the most played track is #1; every run
+  puts the playlist back in order (one call, no Search budget).
 - 🚫 **Remove a track from a playlist yourself?** It's never added back
-  automatically (blocklist).
-- ❤️ **Liked songs are sacred** — they're never auto-removed, even if the
-  station stops playing them.
+  automatically (blocklist); the next one in the ranking takes its place.
+  Tracks you add yourself stay, at the bottom.
 - 🎵 **Audio profile per track** (optional, via
   [ReccoBeats](https://reccobeats.com)) — energy, danceability, valence,
   tempo and more, free and without an API key. See `RECCOBEATS.md`.

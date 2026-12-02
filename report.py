@@ -81,7 +81,7 @@ def parse_log(text: str) -> dict:
     for key, pat in patterns.items():
         m = re.search(pat, text, re.M)
         info[key] = [int(g) if g.isdigit() else g for g in m.groups()] if m else None
-    for m in re.finditer(r"^Playlist '(.+?)': \+(\d+) -(\d+) \(nu (\d+) totaal\)\nLink: (\S+)", text, re.M):
+    for m in re.finditer(r"^Playlist '(.+?)': \+(\d+) -(\d+) \(nu (\d+) totaal\)[^\n]*\n(?:Zelf[^\n]*\n)?Link: (\S+)", text, re.M):
         info["playlists"].append({"name": m.group(1), "added": int(m.group(2)), "removed": int(m.group(3)),
                                   "total": int(m.group(4)), "link": m.group(5)})
     for pat, msg in [

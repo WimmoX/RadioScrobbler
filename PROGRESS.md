@@ -158,8 +158,12 @@ De functies in `db.py` nemen en geven nog steeds de id's van een dienst (Spotify
   — bouwt/update een playlist met de top-N nummers binnen een dag/dagdeel-
   venster (`daynr`/`daypart`, zie hierboven), bv. "vrijdagavond" of, door
   meerdere `--daynr`/`--daypart` mee te geven, een "weekend energy"-combi.
-  Hergebruikt dezelfde matching/retry/liked-bescherming als
-  `sync_playlist.py`. Print bewust alleen een korte samenvatting (aantal
+  Hergebruikt dezelfde matching/retry als `sync_playlist.py`. Sinds
+  2026-12-02 zet elke run de playlist op volgorde (meest gedraaid = #1) met
+  één vervang-call; vooraf leest hij de echte playlist: zelf verwijderde
+  nummers gaan op de blocklist (en komen er nooit meer in, de volgende in de
+  ranking schuift door), zelf toegevoegde blijven onderaan staan. Gelikete
+  nummers worden niet meer beschermd: uit de top = uit de playlist. Print bewust alleen een korte samenvatting (aantal
   kandidaten, aantal matches, playlist-link) — de volledige per-nummer-log
   gaat naar een bestand onder `logs/` (genegeerd door git), zodat het
   draaien van dit script niet afhangt van hoeveel data erdoorheen gaat.

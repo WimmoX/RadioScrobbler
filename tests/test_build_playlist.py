@@ -66,3 +66,18 @@ def test_exclude_still_works_for_an_everything_but_mix(conn):
     _seed(conn)
     rows = build_playlist.top_tracks(conn, [], [], ["pingclass"], 10)
     assert sorted(r[0] for r in rows) == ["S", "Z"]
+
+
+def test_blocked_tracks_are_skipped_and_the_next_one_takes_their_place():
+    r = FakeResolver({(n, "Song"): f"u{n}" for n in "ABC"})
+    uris, _ = build_playlist.pick_tracks(r, cands("A", "B", "C"), top=2, blocked={"uA"})
+    assert uris == ["uB", "uC"]
+
+
+def test_arrange_puts_the_ranking_first_and_keeps_hand_added_tracks_below():
+    final, by_hand = build_playlist.arrange(
+        ordered=["u1", "u2", "u3"],
+        actual=["u3", "mine", "u1", "old", "u2", "banned"],
+        known={"u1", "u2", "u3", "old"},          # "old" was ours, dropped out of the top
+        blocked={"banned"})
+    assert final == ["u1", "u2", "u3", "mine"] and by_hand == ["mine"]
