@@ -193,6 +193,12 @@ def gather(conn, since: str) -> dict:
     except sqlite3.OperationalError:
         d["get_track_quota"] = None
     d["queue_now"] = queue_size(conn)
+    # Inflow: tracks heard for the very first time (any station, any spelling
+    # case), per day over the last week. Each of those joins the Spotify queue.
+    week = (datetime.now() - timedelta(days=7)).isoformat()
+    d["inflow_per_day"] = conn.execute(
+        "SELECT COUNT(*) FROM (SELECT 1 FROM plays GROUP BY lower(artist), lower(title) "
+        "HAVING MIN(played_at) >= ?)", (week,)).fetchone()[0] / 7
     d["playlist_count"] = conn.execute("SELECT COUNT(*) FROM playlists").fetchone()[0]
     d["playlist_ids"] = dict(conn.execute("SELECT station_slug, playlist_id FROM playlists").fetchall())
     return d
@@ -293,6 +299,28 @@ def tile(label: str, value: str, note: str = "", colour=INK) -> str:
             f'<div style="font-size:12px;color:{MUTED};margin-top:2px">{note}</div></td>')
 
 
+def queue_eta(queue_now, per_run, inflow, now) -> dict | None:
+    """When the Spotify queue is empty at this pace: what one daily run settles
+    (Search answers + direct confirmations) minus what newly aired tracks add."""
+    if queue_now is None or not per_run:
+        return None
+    if queue_now == 0:
+        return {"short": "leeg 🎉", "long": "De wachtrij is leeg: alleen nieuwe nummers komen er nog bij."}
+    net = per_run - inflow
+    pace = (f"Tempo: ±{n(per_run)} weggewerkt per run, ±{n(round(inflow))} nieuwe nummers per dag erbij "
+            f"(gemiddelde laatste week), netto −{n(round(net))} per dag.") if net > 0 else ""
+    if net <= 0:
+        return {"short": "groeit", "long": f"De wachtrij groeit: ±{n(round(inflow))} nieuwe nummers per dag, "
+                                           f"±{n(per_run)} weggewerkt per run."}
+    days = -(-queue_now // round(net))
+    done = now + timedelta(days=days)
+    return {"short": f"leeg over ≈ {days} dag{'en' if days != 1 else ''}",
+            "long": f"Verwachting: de wachtrij is over <b>≈ {days} dag{'en' if days != 1 else ''}</b> weggewerkt, "
+                    f"rond {nl_date(done)}. {pace} Daarna blijft er per dag alleen de nieuwe aanwas over. "
+                    f"Ruwe schatting: de directe check werkt alleen zolang er kandidaat-id's liggen, dus het "
+                    f"laatste stuk gaat wat trager."}
+
+
 def render(info: dict, d: dict, failures: int) -> tuple[str, str, str]:
     now = info["finished"]
     ok = failures == 0
@@ -306,6 +334,7 @@ def render(info: dict, d: dict, failures: int) -> tuple[str, str, str]:
     in_queue = (queue[1] + queue[2]) if queue else None
     budget = d["budget"]
     per_day = (info["lookups"][2] + (info["direct"][1] if info["direct"] else 0)) if info["lookups"] else None
+    eta = queue_eta(d.get("queue_now"), per_day, d.get("inflow_per_day", 0), now)
 
     rows = []
     # Header
@@ -334,8 +363,9 @@ def render(info: dict, d: dict, failures: int) -> tuple[str, str, str]:
         'cellpadding="0"><tr>'
         + tile("Nieuwe plays", n(new_plays), f"{len(info['scrapes'])} zenders")
         + tile("Playlists", f"+{plus} / −{minus}", f"{len(info['playlists'])} bijgewerkt")
-        + tile("Wachtrij Spotify", n(in_queue) if in_queue is not None else "?",
-               f"≈ {-(-in_queue // per_day)} dagen werk" if in_queue and per_day else "")
+        + tile("Wachtrij Spotify", n(d["queue_now"]) if d.get("queue_now") is not None
+               else (n(in_queue) if in_queue is not None else "?"),
+               eta["short"] if eta else "")
         + tile("Spotify-zoekacties", n(budget["used"]), budget_note,
                WARN if budget["used"] >= budget["limit"] else INK)
         + "</tr></table></td></tr>")
@@ -500,6 +530,9 @@ def render(info: dict, d: dict, failures: int) -> tuple[str, str, str]:
         q_html = (f'<div style="font-size:12px;color:{MUTED};margin:12px 0 4px">Spotify-wachtrij, afgelopen 7 dagen '
                   f'(bij de start van elke run)</div><table role="presentation" cellspacing="0" cellpadding="0">'
                   f'{"".join(q_rows)}</table>')
+        if eta:
+            q_html += (f'<div style="font-size:13px;line-height:1.6;margin-top:10px;padding:8px 12px;'
+                       f'background:{SOFT};border-radius:8px">⏳ {eta["long"]}</div>')
     rows.append(section("🔎 Matching", "".join(
         f'<div style="font-size:13px;line-height:1.6;margin-bottom:4px">{x}</div>' for x in m_lines) + q_html))
 
@@ -583,6 +616,10 @@ def render_text(info, d, failures, subject) -> str:
         out.append(f"  {t:%Y-%m-%d %H:%M}  {v}")
     if d.get("queue_now") is not None:
         out.append(f"  nu               {d['queue_now']}")
+    per_run = (info["lookups"][2] + (info["direct"][1] if info["direct"] else 0)) if info["lookups"] else None
+    eta = queue_eta(d.get("queue_now"), per_run, d.get("inflow_per_day", 0), info["finished"])
+    if eta:
+        out.append("  " + re.sub(r"<[^>]+>", "", eta["long"]))
     out += [""] + [f"! {w}" for w in info["warnings"]]
     return "\n".join(out)
 
