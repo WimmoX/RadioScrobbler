@@ -15,6 +15,23 @@ STATIONS = {
     "be/studiobrussel": "Studio Brussel",
 }
 
+# Every station gets a "RadioScrobbler - <name>" top 90 playlist (all history,
+# that station only), refreshed by full_sync.sh: a station added with
+# add_station.py gets its playlist on the next run without further changes.
+# The name is "<station name> Top 90" unless overridden here (the names the
+# existing playlists were created with). Keep this BELOW STATIONS too.
+TOP90_NAMES = {
+    "pingclass": "Pinguin Classics Top 90",
+    "zeilsteen": "Zeilsteen Top 90",
+    "be/studiobrussel": "StuBru Top 90",
+}
+
+
+def top90_playlists() -> list[tuple[str, str]]:
+    """(playlist name, station id) for every station's top 90 playlist."""
+    return [("RadioScrobbler - " + TOP90_NAMES.get(sid, f"{name} Top 90"), sid) for sid, name in STATIONS.items()]
+
+
 # Stations whose history is scraped from relisten.nl (see relisten.py) instead
 # of OnlineRadioBox: station id -> relisten slug. Relisten keeps years of
 # history and has NPO 3FM, which OnlineRadioBox has no data for. Keep this
@@ -25,3 +42,11 @@ RELISTEN_SLUGS = {
     "kinkdistortion": "kink-distortion",
     "npo3fm": "3fm",
 }
+
+
+if __name__ == "__main__":
+    # `python stations.py top90`: tab-separated lines for full_sync.sh
+    import sys
+    if sys.argv[1:] == ["top90"]:
+        for name, sid in top90_playlists():
+            print(f"{name}\t{sid}")

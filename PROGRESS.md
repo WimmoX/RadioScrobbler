@@ -594,7 +594,9 @@ Spotify staan zoals ze op 2026-09-24 waren.
   --top 90 --station zeilsteen
 .venv/bin/python3 build_playlist.py "RadioScrobbler - NPO Radio 2 Top 90 Zondagochtend" --daynr 7 --daypart 1 \
   --top 90 --station radio2
-# Sinds 2026-12-02 heeft elke zender een eigen Top 90:
+# Sinds 2026-12-02 heeft elke zender een eigen Top 90. full_sync.sh maakt die zelf voor
+# elke zender in stations.py (top90_playlists, namen via TOP90_NAMES): een nieuwe zender
+# krijgt zijn playlist dus vanzelf bij de eerstvolgende run. Komt neer op:
 .venv/bin/python3 build_playlist.py "RadioScrobbler - Pinguin Classics Top 90" --top 90 --station pingclass
 .venv/bin/python3 build_playlist.py "RadioScrobbler - KINK Classics Top 90" --top 90 --station kinkclassics
 .venv/bin/python3 build_playlist.py "RadioScrobbler - KINK Distortion Top 90" --top 90 --station kinkdistortion

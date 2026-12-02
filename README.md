@@ -109,6 +109,11 @@ history, so the more often you scrape, the longer your own history grows.
 .venv/bin/python3 remove_station.py kink
 ```
 
+Every station automatically gets its own **"RadioScrobbler - <name> Top 90"**
+playlist (its 90 most played tracks): `full_sync.sh` builds one for every
+station in `stations.py`, so a new station gets its playlist on the next run.
+Override the name per station in `TOP90_NAMES`.
+
 ### Daypart playlists
 
 Every play is tagged with `daynr` (ma=1..zo=7), `hr` (0-23) and `daypart`

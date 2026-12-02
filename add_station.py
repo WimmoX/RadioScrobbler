@@ -61,6 +61,8 @@ def add_to_config(station_id: str, playlist_name: str) -> None:
     with open(STATIONS_FILE, "w") as f:
         f.write(content)
     print(f"'{station_id}' toegevoegd aan {STATIONS_FILE} als '{playlist_name}'.")
+    print(f"Bij de volgende full_sync.sh krijgt hij vanzelf een playlist "
+          f"'RadioScrobbler - {playlist_name} Top 90' (naam aanpasbaar via TOP90_NAMES in {STATIONS_FILE}).")
 
 
 def main():
