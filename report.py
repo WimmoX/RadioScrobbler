@@ -1,5 +1,5 @@
 """Daily report mail after full_sync.sh: what the stations played in the last
-24 hours, their top tracks and artists over 90 days, what changed in the
+24 hours, their top tracks and artists over 90 (artists also 14) days, what changed in the
 playlists, how the matching queue moved over the last 7 days.
 
 Two subcommands, both called by full_sync.sh:
@@ -118,6 +118,21 @@ def track_names(conn, track_ids) -> dict[int, str]:
 
 
 TOP_DAYS = 90
+ARTIST_RECENT_DAYS = 14
+
+
+def busiest_artists(conn, since: str, limit: int = 5) -> list:
+    """(artist, plays, distinct tracks, [(title, plays)]) for the busiest artists
+    since `since`, all stations, spelling case ignored."""
+    out = []
+    for artist, cnt, titles in conn.execute(
+            "SELECT MAX(artist), COUNT(*) n, COUNT(DISTINCT lower(title)) FROM plays WHERE played_at >= ? "
+            "GROUP BY artist COLLATE NOCASE ORDER BY n DESC LIMIT ?", (since, limit)).fetchall():
+        songs = conn.execute(
+            "SELECT MAX(title), COUNT(*) n FROM plays WHERE artist = ? COLLATE NOCASE AND played_at >= ? "
+            "GROUP BY title COLLATE NOCASE ORDER BY n DESC, title", (artist, since)).fetchall()
+        out.append((artist, cnt, titles, songs))
+    return out
 
 
 def gather(conn, since: str) -> dict:
@@ -149,14 +164,9 @@ def gather(conn, since: str) -> dict:
         "SELECT MAX(artist), MAX(title), GROUP_CONCAT(DISTINCT station_slug), COUNT(DISTINCT station_slug) s "
         "FROM plays WHERE played_at >= ? GROUP BY artist COLLATE NOCASE, title COLLATE NOCASE HAVING s >= 3 "
         "ORDER BY s DESC, COUNT(*) DESC LIMIT 10", (since90,)).fetchall()
-    d["artists"] = []
-    for artist, cnt, titles in conn.execute(
-            "SELECT MAX(artist), COUNT(*) n, COUNT(DISTINCT lower(title)) FROM plays WHERE played_at >= ? "
-            "GROUP BY artist COLLATE NOCASE ORDER BY n DESC LIMIT 5", (since90,)).fetchall():
-        songs = conn.execute(
-            "SELECT MAX(title), COUNT(*) n FROM plays WHERE artist = ? COLLATE NOCASE AND played_at >= ? "
-            "GROUP BY title COLLATE NOCASE ORDER BY n DESC, title", (artist, since90)).fetchall()
-        d["artists"].append((artist, cnt, titles, songs))
+    since14 = (datetime.now() - timedelta(days=ARTIST_RECENT_DAYS)).replace(second=0, microsecond=0).isoformat()
+    d["artists"] = busiest_artists(conn, since90)
+    d["artists_recent"] = busiest_artists(conn, since14)
     d["hours"] = dict(conn.execute(
         "SELECT hr, COUNT(*) FROM plays WHERE played_at >= ? GROUP BY hr", (since,)).fetchall())
     week_ago = (datetime.now() - timedelta(days=7)).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -440,17 +450,21 @@ def render(info: dict, d: dict, failures: int) -> tuple[str, str, str]:
                      f'({", ".join(e(STATIONS.get(x, x)) for x in stations.split(","))})</span></div>'
                      for a, t, stations, _ in d["crossover"]))
     artists = ""
-    if d["artists"]:
-        artists = (f'<div style="font-size:14px;font-weight:600;margin:16px 0 4px;color:{INK}">🎤 Drukste '
-                   f'artiesten</div>' + "".join(
+    for heading, key in ((f"Drukste artiesten – {TOP_DAYS} dagen", "artists"),
+                         (f"Drukste artiesten – afgelopen {ARTIST_RECENT_DAYS} dagen", "artists_recent")):
+        if not d.get(key):
+            continue
+        artists += (f'<div style="font-size:14px;font-weight:600;margin:16px 0 4px;color:{INK}">🎤 '
+                    f'{heading}</div>' + "".join(
                        f'<div style="font-size:13px;line-height:1.6">{e(a)} <span style="color:{MUTED}">'
                        f'{cnt}× met {titles} nummer{"s" if titles > 1 else ""}</span>'
                        f'<div style="font-size:12px;color:{MUTED};line-height:1.5;margin:0 0 6px 12px">'
                        + ", ".join(f"{e(t)} {c}×" for t, c in songs[:10])
                        + (f" en nog {len(songs) - 10}" if len(songs) > 10 else "") + '</div></div>'
-                       for a, cnt, titles, songs in d["artists"]))
+                       for a, cnt, titles, songs in d[key]))
     rows.append(section("🏆 Over alle zenders", f'<table role="presentation" width="100%" cellspacing="0" '
-                        f'cellpadding="0">{top_all}</table>{cross}{artists}', f"Afgelopen {TOP_DAYS} dagen."))
+                        f'cellpadding="0">{top_all}</table>{cross}{artists}',
+                        f"Afgelopen {TOP_DAYS} dagen; de drukste artiesten ook over {ARTIST_RECENT_DAYS} dagen."))
 
     # Rhythm: plays per hour and per day
     hours = d["hours"]
@@ -604,10 +618,11 @@ def render_text(info, d, failures, subject) -> str:
         out.append(f"  {STATIONS[slug]}: {s['plays']} plays, {s['unique']} nummers, "
                    f"{len(s['fresh'])} voor het eerst")
         out += [f"      {c}x {a} - {t}" for a, t, c in s["top"][:3]]
-    out += ["", f"DRUKSTE ARTIESTEN ({TOP_DAYS} dagen)"]
-    for a, cnt, titles, songs in d["artists"]:
-        out.append(f"  {a}: {cnt}x, {titles} nummers")
-        out.append("      " + ", ".join(f"{t} {c}x" for t, c in songs[:10]))
+    for days, key in ((TOP_DAYS, "artists"), (ARTIST_RECENT_DAYS, "artists_recent")):
+        out += ["", f"DRUKSTE ARTIESTEN ({days} dagen)"]
+        for a, cnt, titles, songs in d.get(key, []):
+            out.append(f"  {a}: {cnt}x, {titles} nummers")
+            out.append("      " + ", ".join(f"{t} {c}x" for t, c in songs[:10]))
     if info["queue"]:
         q = info["queue"]
         out += ["", f"WACHTRIJ: {q[1]} nieuw + {q[2]} te bevestigen; budget {d['budget']['used']}/"
