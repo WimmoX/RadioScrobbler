@@ -46,6 +46,7 @@ MAX_MANUAL_REMOVALS = 20
 # A playlist of your own in Spotify: whatever is on it never goes into any
 # RadioScrobbler playlist. Read every run, never written to.
 BLOCKED_PLAYLIST = "RadioScrobbler - Blocked"
+BLOCKED_NAMES = {BLOCKED_PLAYLIST, "RS - Blocked"}   # the short name works too
 
 
 def global_blocklist(sp):
@@ -56,7 +57,7 @@ def global_blocklist(sp):
         results = sp.current_user_playlists()
         playlist_id = None
         while results and not playlist_id:
-            playlist_id = next((p["id"] for p in results["items"] if p and p["name"] == BLOCKED_PLAYLIST), None)
+            playlist_id = next((p["id"] for p in results["items"] if p and p["name"] in BLOCKED_NAMES), None)
             results = sp.next(results) if results.get("next") and not playlist_id else None
         if not playlist_id:
             return None
