@@ -81,3 +81,11 @@ def test_arrange_puts_the_ranking_first_and_keeps_hand_added_tracks_below():
         known={"u1", "u2", "u3", "old"},          # "old" was ours, dropped out of the top
         blocked={"banned"})
     assert final == ["u1", "u2", "u3", "mine"] and by_hand == ["mine"]
+
+
+def test_a_song_on_the_blocked_playlist_is_skipped_by_artist_and_title():
+    import db as _db
+    r = FakeResolver({(n, "Song"): f"u{n}" for n in "ABC"})
+    keys = {(_db.artist_key("B"), _db.title_key("song"))}
+    uris, _ = build_playlist.pick_tracks(r, cands("A", "B", "C"), top=2, blocked_keys=keys)
+    assert uris == ["uA", "uC"] and ("B", "Song") not in r.asked

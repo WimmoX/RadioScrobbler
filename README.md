@@ -45,6 +45,9 @@ is still there but no longer updated.)
 - 🚫 **Remove a track from a playlist yourself?** It's never added back
   automatically (blocklist); the next one in the ranking takes its place.
   Tracks you add yourself stay, at the bottom.
+- ⛔ **"RadioScrobbler - Blocked"** — make a Spotify playlist with that name
+  and whatever you put on it never goes into any RadioScrobbler playlist
+  (matched by Spotify id and by artist + title). It's only read, never changed.
 - 🎵 **Audio profile per track** (optional, via
   [ReccoBeats](https://reccobeats.com)) — energy, danceability, valence,
   tempo and more, free and without an API key. See `RECCOBEATS.md`.
@@ -208,7 +211,7 @@ Want more detail? 📖
 - [x] Tracks that stop airing get dropped again
 - [x] Multiple stations
 - [x] Audio profile per track (ReccoBeats)
-- [ ] "Banned Tracks" playlist as a manually managed blocklist
+- [x] "RadioScrobbler - Blocked" playlist as a manually managed blocklist
 - [x] Playlists per day/daypart window (`build_playlist.py`)
 - [ ] Saved playlist definitions and configurable dayparts (RS-PLAY-01, RS-UI-16)
 - [ ] Docker container with a minimal UI to pick station + music service

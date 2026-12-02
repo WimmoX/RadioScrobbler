@@ -13,7 +13,8 @@ the playlist really gets N tracks (scanning at most N x LOOKAHEAD candidates).
 Every run puts the playlist in ranking order (most played first) by replacing
 its contents in one call. Before that it reads the real playlist: a track of
 ours you removed in Spotify goes on this playlist's blocklist and never comes
-back; tracks you added yourself stay, at the bottom. Liked tracks get no
+back; tracks you added yourself stay, at the bottom. Nothing on the Spotify
+playlist "RadioScrobbler - Blocked" (BLOCKED_PLAYLIST) ever goes in. Liked tracks get no
 special treatment (since 2026-12-02): out of the top, out of the playlist.
 
 Examples:
@@ -42,6 +43,36 @@ LOOKAHEAD = 5   # look at most this many times --top candidates for tracks that 
 # More tracks than this missing from the real playlist at once looks like a
 # read error or a cleared playlist, not hand-picked removals: don't blocklist.
 MAX_MANUAL_REMOVALS = 20
+# A playlist of your own in Spotify: whatever is on it never goes into any
+# RadioScrobbler playlist. Read every run, never written to.
+BLOCKED_PLAYLIST = "RadioScrobbler - Blocked"
+
+
+def global_blocklist(sp):
+    """(uris, {(artist key, title key)}) of the tracks on BLOCKED_PLAYLIST, so a
+    blocked song is also recognised when the radio's spelling resolves to
+    another release of it. None when the playlist can't be found or read."""
+    try:
+        results = sp.current_user_playlists()
+        playlist_id = None
+        while results and not playlist_id:
+            playlist_id = next((p["id"] for p in results["items"] if p and p["name"] == BLOCKED_PLAYLIST), None)
+            results = sp.next(results) if results.get("next") and not playlist_id else None
+        if not playlist_id:
+            return None
+        tracks = get_playlist_tracks(sp, playlist_id)
+    except Exception as exc:                      # never let this stop the playlist update
+        print(f"Let op: '{BLOCKED_PLAYLIST}' niet te lezen ({exc}); alleen de eigen blocklist gebruikt.")
+        return None
+    keys = {(db.artist_key(artists[0]), db.title_key(name)) for name, artists in tracks.values() if artists}
+    return set(tracks), keys
+
+
+def _text_blocked(artist, title, keys) -> bool:
+    if not keys:
+        return False
+    a, t = db.artist_key(artist), db.title_key(title)
+    return any(t == bt and ba and ba in a for ba, bt in keys)
 
 
 def top_tracks(conn, daynrs, dayparts, exclude_stations, limit, stations=()):
@@ -73,10 +104,11 @@ def top_tracks(conn, daynrs, dayparts, exclude_stations, limit, stations=()):
     return conn.execute(query, [*params, limit]).fetchall()
 
 
-def pick_tracks(resolver, candidates, top, log_lines=None, blocked=frozenset()):
+def pick_tracks(resolver, candidates, top, log_lines=None, blocked=frozenset(), blocked_keys=frozenset()):
     """Walk `candidates` (artist, title, plays), most played first, and keep the
     ones that resolve to a Spotify id until `top` distinct ones are found.
-    Blocked uris are skipped, so the next one down takes their place.
+    Blocked uris (or songs matching blocked_keys by artist/title) are skipped,
+    so the next one down takes their place.
     Returns (uris in ranking order, number of candidates looked at)."""
     notes = {"cached": " (cached)", "reccobeats": "  (via ReccoBeats)",
              "candidate": "  (ReccoBeats-kandidaat, nog niet door Spotify bevestigd)",
@@ -87,6 +119,10 @@ def pick_tracks(resolver, candidates, top, log_lines=None, blocked=frozenset()):
         if len(uris) >= top:
             break
         scanned += 1
+        if _text_blocked(artist, title, blocked_keys):
+            if log_lines is not None:
+                log_lines.append(f"BLOK  {plays:3}x  {artist} - {title}  (op '{BLOCKED_PLAYLIST}')")
+            continue
         uri, how = resolver.resolve(artist, title)
         if uri in blocked:
             how = "blocked"
@@ -157,8 +193,16 @@ def main():
         db.add_to_blocklist(conn, playlist_key, list(removed_by_hand))
         log_lines.append(f"Zelf verwijderd in Spotify, nu op de blocklist: {len(removed_by_hand)}")
     blocked_uris = db.get_blocklist(conn, playlist_key)
+    blocked_keys = set()
+    shared = global_blocklist(sp)
+    if shared is None:
+        print(f"Let op: playlist '{BLOCKED_PLAYLIST}' niet gevonden; alleen de eigen blocklist gebruikt.")
+    else:
+        blocked_uris |= shared[0]
+        blocked_keys = shared[1]
+        log_lines.append(f"'{BLOCKED_PLAYLIST}': {len(shared[0])} nummers geblokkeerd")
 
-    ordered_uris, scanned = pick_tracks(resolver, candidates, args.top, log_lines, blocked_uris)
+    ordered_uris, scanned = pick_tracks(resolver, candidates, args.top, log_lines, blocked_uris, blocked_keys)
     desired_uris = set(ordered_uris)
     budget.finish()
     if not resolver.spotify_available:

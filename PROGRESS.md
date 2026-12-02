@@ -163,7 +163,10 @@ De functies in `db.py` nemen en geven nog steeds de id's van een dienst (Spotify
   één vervang-call; vooraf leest hij de echte playlist: zelf verwijderde
   nummers gaan op de blocklist (en komen er nooit meer in, de volgende in de
   ranking schuift door), zelf toegevoegde blijven onderaan staan. Gelikete
-  nummers worden niet meer beschermd: uit de top = uit de playlist. Print bewust alleen een korte samenvatting (aantal
+  nummers worden niet meer beschermd: uit de top = uit de playlist. Alles op
+  de Spotify-playlist "RadioScrobbler - Blocked" (die de gebruiker zelf vult)
+  komt in geen enkele playlist, herkend op Spotify-id én artiest + titel; die
+  playlist wordt alleen gelezen, nooit bijgewerkt. Print bewust alleen een korte samenvatting (aantal
   kandidaten, aantal matches, playlist-link) — de volledige per-nummer-log
   gaat naar een bestand onder `logs/` (genegeerd door git), zodat het
   draaien van dit script niet afhangt van hoeveel data erdoorheen gaat.
