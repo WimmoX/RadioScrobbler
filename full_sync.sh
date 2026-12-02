@@ -73,6 +73,12 @@ b "RadioScrobbler - StuBru Top 90" --top 90 --station be/studiobrussel
 b "RadioScrobbler - StuBru Top 90 Zondagochtend" --daynr 7 --daypart 1 --top 90 --station be/studiobrussel
 b "RadioScrobbler - Zeilsteen Top 90 Zondagochtend" --daynr 7 --daypart 1 --top 90 --station zeilsteen
 b "RadioScrobbler - NPO Radio 2 Top 90 Zondagochtend" --daynr 7 --daypart 1 --top 90 --station radio2
+# Since 2026-12-02: every scraped station has its own Top 90.
+b "RadioScrobbler - Pinguin Classics Top 90" --top 90 --station pingclass
+b "RadioScrobbler - KINK Classics Top 90" --top 90 --station kinkclassics
+b "RadioScrobbler - KINK Distortion Top 90" --top 90 --station kinkdistortion
+b "RadioScrobbler - SLAM! Non Stop Top 90" --top 90 --station slamnonst
+b "RadioScrobbler - NPO 3FM Top 90" --top 90 --station npo3fm
 
 # Daily report mail (only sends when SMTP_PASSWORD is set; see report.py).
 step "$PY" report.py send "$LOG" "$failures"

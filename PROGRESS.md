@@ -594,6 +594,12 @@ Spotify staan zoals ze op 2026-09-24 waren.
   --top 90 --station zeilsteen
 .venv/bin/python3 build_playlist.py "RadioScrobbler - NPO Radio 2 Top 90 Zondagochtend" --daynr 7 --daypart 1 \
   --top 90 --station radio2
+# Sinds 2026-12-02 heeft elke zender een eigen Top 90:
+.venv/bin/python3 build_playlist.py "RadioScrobbler - Pinguin Classics Top 90" --top 90 --station pingclass
+.venv/bin/python3 build_playlist.py "RadioScrobbler - KINK Classics Top 90" --top 90 --station kinkclassics
+.venv/bin/python3 build_playlist.py "RadioScrobbler - KINK Distortion Top 90" --top 90 --station kinkdistortion
+.venv/bin/python3 build_playlist.py "RadioScrobbler - SLAM! Non Stop Top 90" --top 90 --station slamnonst
+.venv/bin/python3 build_playlist.py "RadioScrobbler - NPO 3FM Top 90" --top 90 --station npo3fm
 ```
 Afspraak (2026-10-13): nieuwe of gewijzigde playlists zijn altijd een top 90.
 Sinds 2026-10-05 met `--station` (include) i.p.v. een lijst `--exclude-station`
