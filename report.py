@@ -1,5 +1,6 @@
 """Daily report mail after full_sync.sh: what the stations played in the last
-24 hours, what changed in the playlists, how the matching queue is doing.
+24 hours, their top tracks and artists over 90 days, what changed in the
+playlists, how the matching queue moved over the last 7 days.
 
 Two subcommands, both called by full_sync.sh:
 
@@ -116,16 +117,21 @@ def track_names(conn, track_ids) -> dict[int, str]:
     return {tid: f"{artists or '?'} – {title}" for tid, title, artists in conn.execute(q, ids)}
 
 
+TOP_DAYS = 90
+
+
 def gather(conn, since: str) -> dict:
     d = {}
+    since90 = (datetime.now() - timedelta(days=TOP_DAYS)).replace(second=0, microsecond=0).isoformat()
     d["per_station"] = {}
     for slug in STATIONS:
         plays, unique = conn.execute(
             "SELECT COUNT(*), COUNT(DISTINCT artist || '|' || title) FROM plays "
             "WHERE station_slug = ? AND played_at >= ?", (slug, since)).fetchone()
         top = conn.execute(
-            "SELECT artist, title, COUNT(*) n FROM plays WHERE station_slug = ? AND played_at >= ? "
-            "GROUP BY artist, title ORDER BY n DESC, MAX(played_at) DESC LIMIT 5", (slug, since)).fetchall()
+            "SELECT MAX(artist), MAX(title), COUNT(*) n FROM plays WHERE station_slug = ? AND played_at >= ? "
+            "GROUP BY artist COLLATE NOCASE, title COLLATE NOCASE ORDER BY n DESC, MAX(played_at) DESC LIMIT 10",
+            (slug, since90)).fetchall()
         # First time ever on this station: the newest additions to its rotation.
         fresh = conn.execute(
             "SELECT artist, title, COUNT(*) FROM plays WHERE station_slug = ? GROUP BY artist, title "
@@ -134,16 +140,23 @@ def gather(conn, since: str) -> dict:
             "SELECT MIN(played_at), MAX(played_at), COUNT(*) FROM plays WHERE station_slug = ?", (slug,)).fetchone()
         d["per_station"][slug] = {"plays": plays, "unique": unique, "top": top, "fresh": fresh,
                                   "first": first, "last": last, "total": total}
+    # Grouped case-insensitively (Studio Brussel shouts in CAPITALS); MAX() then
+    # picks the mixed-case spelling, since capitals sort first.
     d["top_all"] = conn.execute(
-        "SELECT artist, title, COUNT(*) n, COUNT(DISTINCT station_slug) s FROM plays WHERE played_at >= ? "
-        "GROUP BY artist, title ORDER BY n DESC LIMIT 10", (since,)).fetchall()
+        "SELECT MAX(artist), MAX(title), COUNT(*) n, COUNT(DISTINCT station_slug) s FROM plays WHERE played_at >= ? "
+        "GROUP BY artist COLLATE NOCASE, title COLLATE NOCASE ORDER BY n DESC LIMIT 10", (since90,)).fetchall()
     d["crossover"] = conn.execute(
-        "SELECT artist, title, GROUP_CONCAT(DISTINCT station_slug), COUNT(DISTINCT station_slug) s "
-        "FROM plays WHERE played_at >= ? GROUP BY artist, title HAVING s >= 3 "
-        "ORDER BY s DESC, COUNT(*) DESC LIMIT 10", (since,)).fetchall()
-    d["artists"] = conn.execute(
-        "SELECT artist, COUNT(*) n, COUNT(DISTINCT title) FROM plays WHERE played_at >= ? "
-        "GROUP BY artist ORDER BY n DESC LIMIT 5", (since,)).fetchall()
+        "SELECT MAX(artist), MAX(title), GROUP_CONCAT(DISTINCT station_slug), COUNT(DISTINCT station_slug) s "
+        "FROM plays WHERE played_at >= ? GROUP BY artist COLLATE NOCASE, title COLLATE NOCASE HAVING s >= 3 "
+        "ORDER BY s DESC, COUNT(*) DESC LIMIT 10", (since90,)).fetchall()
+    d["artists"] = []
+    for artist, cnt, titles in conn.execute(
+            "SELECT MAX(artist), COUNT(*) n, COUNT(DISTINCT lower(title)) FROM plays WHERE played_at >= ? "
+            "GROUP BY artist COLLATE NOCASE ORDER BY n DESC LIMIT 5", (since90,)).fetchall():
+        songs = conn.execute(
+            "SELECT MAX(title), COUNT(*) n FROM plays WHERE artist = ? COLLATE NOCASE AND played_at >= ? "
+            "GROUP BY title COLLATE NOCASE ORDER BY n DESC, title", (artist, since90)).fetchall()
+        d["artists"].append((artist, cnt, titles, songs))
     d["hours"] = dict(conn.execute(
         "SELECT hr, COUNT(*) FROM plays WHERE played_at >= ? GROUP BY hr", (since,)).fetchall())
     week_ago = (datetime.now() - timedelta(days=7)).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -179,8 +192,45 @@ def gather(conn, since: str) -> dict:
             "SELECT call_limit, frozen FROM api_quota_state WHERE endpoint = 'get_track'").fetchone()
     except sqlite3.OperationalError:
         d["get_track_quota"] = None
+    d["queue_now"] = queue_size(conn)
+    d["playlist_count"] = conn.execute("SELECT COUNT(*) FROM playlists").fetchone()[0]
     d["playlist_ids"] = dict(conn.execute("SELECT station_slug, playlist_id FROM playlists").fetchall())
     return d
+
+
+def queue_size(conn) -> int | None:
+    """Spotify queue right now (after this run): new + to verify, not expired;
+    the same count match_tracks.py prints at its start."""
+    try:
+        import matching_queue as mq
+        now = datetime.now()
+        return sum(1 for i in mq.build_queue(conn) if i.state in (mq.NEW, mq.VERIFY) and not i.expired(now))
+    except Exception as exc:                       # the report must never fail on this
+        print(f"(queue size failed: {exc})")
+        return None
+
+
+QUEUE_RE = r"(\d+) tracks \(.*?\): (\d+) new, (\d+) to verify"
+
+
+def queue_history(days: int = 7) -> list[tuple[datetime, int]]:
+    """(run start, Spotify queue at that start) for the last `days` days, read
+    from the full_sync logs: the last run of each day."""
+    per_day = {}
+    cutoff = (datetime.now() - timedelta(days=days)).strftime("%Y%m%d")
+    for name in sorted(os.listdir(LOG_DIR)):
+        m = re.fullmatch(r"full_sync_(\d{8})_(\d{6})\.log", name)
+        if not m or m.group(1) <= cutoff:
+            continue
+        try:
+            with open(os.path.join(LOG_DIR, name), errors="replace") as f:
+                q = re.search(QUEUE_RE, f.read())
+        except OSError:
+            continue
+        if q:
+            per_day[m.group(1)] = (datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S"),
+                                   int(q.group(2)) + int(q.group(3)))
+    return [per_day[k] for k in sorted(per_day)]
 
 
 def playlist_diffs(conn, playlists: list[dict]) -> None:
@@ -321,7 +371,10 @@ def render(info: dict, d: dict, failures: int) -> tuple[str, str, str]:
         source = "relisten.nl" if slug in RELISTEN_SLUGS else "OnlineRadioBox"
         top = "".join(
             f'<div style="font-size:12px;color:{INK};line-height:1.6"><span style="color:{MUTED};'
-            f'display:inline-block;width:26px">{cnt}×</span>{e(a)} – {e(t)}</div>' for a, t, cnt in s["top"])
+            f'display:inline-block;width:38px">{cnt}×</span>{e(a)} – {e(t)}</div>' for a, t, cnt in s["top"])
+        if top:
+            top = (f'<div style="font-size:11px;color:{MUTED};text-transform:uppercase;letter-spacing:.04em;'
+                   f'margin:2px 0 2px">Top 10 · {TOP_DAYS} dagen</div>' + top)
         fresh = s["fresh"]
         fresh_html = ""
         if fresh:
@@ -334,12 +387,13 @@ def render(info: dict, d: dict, failures: int) -> tuple[str, str, str]:
             f'<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>'
             f'<td style="font-weight:600;font-size:15px;color:{INK}">{e(STATIONS[slug])}</td>'
             f'<td style="text-align:right;font-size:13px;color:{MUTED};white-space:nowrap">'
-            f'{bar(s["plays"], max_plays)} &nbsp;{n(s["plays"])} plays · {n(s["unique"])} nummers</td></tr></table>'
+            f'{bar(s["plays"], max_plays)} &nbsp;{n(s["plays"])} plays · {n(s["unique"])} nummers (24 u)</td></tr></table>'
             f'<div style="font-size:12px;color:{MUTED};margin:2px 0 6px">{source} · '
             f'{n(scrape.get("new", 0))} nieuw opgehaald · historie sinds {e((s["first"] or "?")[:10])} '
             f'({n(s["total"])} plays)</div>{top}{fresh_html}</td></tr>')
-    rows.append(section("📡 Per zender, afgelopen 24 uur", f'<table role="presentation" width="100%" '
-                        f'cellspacing="0" cellpadding="0">{"".join(st_rows)}</table>'))
+    rows.append(section("📡 Per zender", f'<table role="presentation" width="100%" '
+                        f'cellspacing="0" cellpadding="0">{"".join(st_rows)}</table>',
+                        f"Plays en nieuwe nummers: afgelopen 24 uur. Top 10: afgelopen {TOP_DAYS} dagen."))
 
     # Across stations
     top_all = "".join(
@@ -360,10 +414,13 @@ def render(info: dict, d: dict, failures: int) -> tuple[str, str, str]:
         artists = (f'<div style="font-size:14px;font-weight:600;margin:16px 0 4px;color:{INK}">🎤 Drukste '
                    f'artiesten</div>' + "".join(
                        f'<div style="font-size:13px;line-height:1.6">{e(a)} <span style="color:{MUTED}">'
-                       f'{cnt}× met {titles} nummer{"s" if titles > 1 else ""}</span></div>'
-                       for a, cnt, titles in d["artists"]))
+                       f'{cnt}× met {titles} nummer{"s" if titles > 1 else ""}</span>'
+                       f'<div style="font-size:12px;color:{MUTED};line-height:1.5;margin:0 0 6px 12px">'
+                       + ", ".join(f"{e(t)} {c}×" for t, c in songs[:10])
+                       + (f" en nog {len(songs) - 10}" if len(songs) > 10 else "") + '</div></div>'
+                       for a, cnt, titles, songs in d["artists"]))
     rows.append(section("🏆 Over alle zenders", f'<table role="presentation" width="100%" cellspacing="0" '
-                        f'cellpadding="0">{top_all}</table>{cross}{artists}'))
+                        f'cellpadding="0">{top_all}</table>{cross}{artists}', f"Afgelopen {TOP_DAYS} dagen."))
 
     # Rhythm: plays per hour and per day
     hours = d["hours"]
@@ -421,8 +478,30 @@ def render(info: dict, d: dict, failures: int) -> tuple[str, str, str]:
                if q else "")
         m_lines.append(f"Get Track (directe check, apart bijgehouden): {n(d['get_track_24h'])} calls in de laatste "
                        f"24 uur{lim}.")
+    hist = [(f"{nl_date(t)} {t:%H:%M}", v) for t, v in d.get("queue_history", [])]
+    if d.get("queue_now") is not None:
+        hist.append(("nu, na deze run", d["queue_now"]))
+    q_html = ""
+    if hist:
+        qmax = max(v for _, v in hist)
+        q_rows, prev = [], None
+        for label, v in hist:
+            delta = ""
+            if prev is not None:
+                dv = v - prev
+                colour = GOOD if dv < 0 else (BAD if dv > 0 else MUTED)
+                delta = f'<span style="color:{colour}">{"−" if dv < 0 else "+"}{n(abs(dv))}</span>'
+            q_rows.append(
+                f'<tr><td style="font-size:12px;color:{MUTED};padding:2px 8px 2px 0;white-space:nowrap">{label}</td>'
+                f'<td style="padding:2px 0">{bar(v, qmax, 200, WARN)}</td>'
+                f'<td style="font-size:12px;text-align:right;padding-left:8px;white-space:nowrap">{n(v)}</td>'
+                f'<td style="font-size:12px;text-align:right;padding-left:10px;white-space:nowrap">{delta}</td></tr>')
+            prev = v
+        q_html = (f'<div style="font-size:12px;color:{MUTED};margin:12px 0 4px">Spotify-wachtrij, afgelopen 7 dagen '
+                  f'(bij de start van elke run)</div><table role="presentation" cellspacing="0" cellpadding="0">'
+                  f'{"".join(q_rows)}</table>')
     rows.append(section("🔎 Matching", "".join(
-        f'<div style="font-size:13px;line-height:1.6;margin-bottom:4px">{x}</div>' for x in m_lines)))
+        f'<div style="font-size:13px;line-height:1.6;margin-bottom:4px">{x}</div>' for x in m_lines) + q_html))
 
     if info["warnings"]:
         rows.append(section("🩹 Hobbels onderweg", "".join(
@@ -431,11 +510,35 @@ def render(info: dict, d: dict, failures: int) -> tuple[str, str, str]:
 
     # Database
     db_size = os.path.getsize(os.environ.get("DB_PATH", "data/radioscrobbler.db"))
-    rows.append(section("🗄️ Database", (
-        f'<div style="font-size:13px;line-height:1.7">{n(t["plays"])} plays · {n(t["texts"])} verschillende '
-        f'nummers (zoals de zenders ze spellen) · {n(t["spotify_verified"])} Spotify-matches bevestigd, '
-        f'{n(t["spotify_candidates"])} kandidaten · {n(t["audio_features"])} audioprofielen · '
-        f'{t["blocked"]} nummers op de blocklist · {db_size / 1e6:.0f} MB</div>')))
+    first = min((s["first"] for s in d["per_station"].values() if s["first"]), default=None)
+    groups = [
+        ("📻 Wat de zenders speelden", [
+            ("Plays", n(t["plays"]), f"sinds {first[:10]}" if first else ""),
+            ("Verschillende nummers", n(t["texts"]), "zoals de zenders ze spellen"),
+            ("Zenders", str(len(d["per_station"])), ""),
+        ]),
+        ("🟢 Spotify", [
+            ("Matches bevestigd", n(t["spotify_verified"]), ""),
+            ("Kandidaten", n(t["spotify_candidates"]), "nog niet door Spotify bevestigd"),
+            ("Wachtrij", n(d["queue_now"]) if d.get("queue_now") is not None else "?", "nieuw + te bevestigen"),
+        ]),
+        ("🎛️ Overig", [
+            ("Audioprofielen", n(t["audio_features"]), "ReccoBeats"),
+            ("Playlists", str(d.get("playlist_count", "?")), "bijgehouden"),
+            ("Blocklist", n(t["blocked"]), "zelf verwijderde nummers"),
+            ("Bestandsgrootte", f"{db_size / 1e6:.0f} MB", ""),
+        ]),
+    ]
+    db_rows = []
+    for title, items in groups:
+        db_rows.append(f'<tr><td colspan="3" style="padding:10px 0 3px;font-size:12px;font-weight:600;'
+                       f'color:{INK};border-bottom:1px solid {LINE}">{title}</td></tr>')
+        db_rows += [f'<tr><td style="padding:3px 0 3px 12px;font-size:13px;color:{MUTED}">{k}</td>'
+                    f'<td style="padding:3px 10px;font-size:13px;font-weight:600;text-align:right;'
+                    f'white-space:nowrap">{v}</td><td style="padding:3px 0;font-size:12px;color:{MUTED}">{note}</td>'
+                    f'</tr>' for k, v, note in items]
+    rows.append(section("🗄️ Database", f'<table role="presentation" width="100%" cellspacing="0" cellpadding="0">'
+                        f'{"".join(db_rows)}</table>'))
 
     rows.append(
         f'<tr><td style="padding:22px 24px 26px;font-size:11px;color:{MUTED};border-top:1px solid {LINE}">'
@@ -463,15 +566,23 @@ def render_text(info, d, failures, subject) -> str:
             out.append(f"      + {x}")
         for x in p.get("minus") or []:
             out.append(f"      - {x}")
-    out += ["", "PER ZENDER (24 uur)"]
+    out += ["", f"PER ZENDER (24 uur; top {TOP_DAYS} dagen)"]
     for slug, s in d["per_station"].items():
         out.append(f"  {STATIONS[slug]}: {s['plays']} plays, {s['unique']} nummers, "
                    f"{len(s['fresh'])} voor het eerst")
         out += [f"      {c}x {a} - {t}" for a, t, c in s["top"][:3]]
+    out += ["", f"DRUKSTE ARTIESTEN ({TOP_DAYS} dagen)"]
+    for a, cnt, titles, songs in d["artists"]:
+        out.append(f"  {a}: {cnt}x, {titles} nummers")
+        out.append("      " + ", ".join(f"{t} {c}x" for t, c in songs[:10]))
     if info["queue"]:
         q = info["queue"]
         out += ["", f"WACHTRIJ: {q[1]} nieuw + {q[2]} te bevestigen; budget {d['budget']['used']}/"
                     f"{d['budget']['limit']}"]
+    for t, v in d.get("queue_history", []):
+        out.append(f"  {t:%Y-%m-%d %H:%M}  {v}")
+    if d.get("queue_now") is not None:
+        out.append(f"  nu               {d['queue_now']}")
     out += [""] + [f"! {w}" for w in info["warnings"]]
     return "\n".join(out)
 
@@ -483,6 +594,7 @@ def send(log_path: str, failures: int):
     conn = connect()
     since = (datetime.now() - timedelta(hours=24)).replace(second=0, microsecond=0).isoformat()
     d = gather(conn, since)
+    d["queue_history"] = queue_history()
     playlist_diffs(conn, info["playlists"])
     subject, body, text = render(info, d, failures)
 
