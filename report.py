@@ -27,6 +27,7 @@ from datetime import datetime, timedelta
 from email.message import EmailMessage
 from email.utils import formataddr, make_msgid
 
+import db
 import quota
 from stations import RELISTEN_SLUGS, STATIONS
 
@@ -137,7 +138,7 @@ def busiest_artists(conn, since: str, limit: int = 5) -> list:
 
 def gather(conn, since: str) -> dict:
     d = {}
-    since90 = (datetime.now() - timedelta(days=TOP_DAYS)).replace(second=0, microsecond=0).isoformat()
+    since90 = db.window_start(TOP_DAYS).isoformat()   # same edge as the playlists
     d["per_station"] = {}
     for slug in STATIONS:
         plays, unique = conn.execute(

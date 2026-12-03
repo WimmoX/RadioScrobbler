@@ -31,7 +31,7 @@ Examples:
 import argparse
 import os
 import re
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from dotenv import load_dotenv
 
@@ -188,7 +188,7 @@ def main():
 
     candidates = top_tracks(conn, args.daynr, args.daypart, args.exclude_station, args.top * LOOKAHEAD,
                             stations=args.station,
-                            since=datetime.now() - timedelta(days=args.days) if args.days else None)
+                            since=db.window_start(args.days) if args.days else None)
 
     sp = get_spotify_client()
     budget = quota.SearchBudget(conn)

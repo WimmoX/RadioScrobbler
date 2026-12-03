@@ -359,6 +359,13 @@ def title_key(title: str) -> str:
     return _words(_BRACKETS.sub(" ", title), _TITLE_IGNORED) or _words(title, _TITLE_IGNORED)
 
 
+def window_start(days: int, now: datetime | None = None) -> datetime:
+    """Midnight `days` days ago. A whole-day edge keeps the window the same all
+    day, so the playlists and the report (built minutes apart) rank alike."""
+    now = now or datetime.now()
+    return (now - timedelta(days=days)).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
 def artist_key(artist: str) -> str:
     """Spelling-independent form of an artist credit ("Ft."/"&"/","/accents/"The")."""
     return _words(artist, _ARTIST_IGNORED)
