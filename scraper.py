@@ -27,6 +27,7 @@ JINGLE_PREFIXES = {
 # scrape.py never stores them and removes any that are already stored.
 SKIP_TRACKS = {
     "zeilsteen": {("app1", "0")},       # OnlineRadioBox placeholder, ~10x a day
+    "be/studiobrussel": {("untz", "the party never stops")},  # a show, not a song
 }
 
 

@@ -96,13 +96,15 @@ def top_tracks(conn, daynrs, dayparts, exclude_stations, limit, stations=()):
     where_clause = " AND ".join(where) if where else "1=1"
 
     query = f"""
-        SELECT artist, title, COUNT(*) as plays FROM plays
+        SELECT artist, title, COUNT(*) as plays, MAX(played_at) AS last FROM plays
         WHERE {where_clause}
-        GROUP BY artist, title
-        ORDER BY plays DESC
+        GROUP BY artist COLLATE NOCASE, title COLLATE NOCASE
+        ORDER BY plays DESC, last DESC
         LIMIT ?
     """
-    return conn.execute(query, [*params, limit]).fetchall()
+    # Case variants (Studio Brussel writes in CAPITALS) count as one song; with
+    # MAX(played_at) SQLite takes artist/title from the latest play, a real pair.
+    return [r[:3] for r in conn.execute(query, [*params, limit]).fetchall()]
 
 
 def pick_tracks(resolver, candidates, top, log_lines=None, blocked=frozenset(), blocked_keys=frozenset()):
