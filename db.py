@@ -613,6 +613,42 @@ def copy_match(conn: sqlite3.Connection, artist: str, title: str, targets) -> in
     return written
 
 
+def adopt_sibling_matches(conn: sqlite3.Connection) -> list[tuple[str, str, str]]:
+    """Free fix for Spotify "no match" rows: when another spelling of the same
+    song already has a verified Spotify match, take that one over. Same song
+    means: same title_key, the artist words of one spelling all in the other
+    ("Hugel Ft. Imael Angel & Ultra Naté" ~ "HUGEL & ULTRA NATE"), and the
+    Spotify track's own title has that title_key too (so a sibling that was
+    itself matched to the wrong song is not copied). No API calls.
+    Returns [(artist_text, title_text, spotify title)] of the rows it fixed."""
+    found: dict[str, list[tuple[set, int, str]]] = {}
+    for artist, title, track_id, sp_title in conn.execute("""
+            SELECT tm.artist_text, tm.title_text, tm.track_id, t.title
+            FROM track_match tm JOIN tracks t ON t.id = tm.track_id
+            JOIN track_services ts ON ts.track_id = tm.track_id AND ts.service = 'spotify'
+            WHERE tm.service = 'spotify' AND ts.verified = 1"""):
+        tk = title_key(title)
+        if title_key(sp_title) == tk:
+            found.setdefault(tk, []).append((set(artist_key(artist).split()), track_id, sp_title))
+    fixed = []
+    for artist, title in conn.execute(
+            "SELECT artist_text, title_text FROM track_match WHERE service = 'spotify' AND track_id IS NULL").fetchall():
+        words = set(artist_key(artist).split())
+        if not words:
+            continue
+        ids = {(tid, sp_title) for w, tid, sp_title in found.get(title_key(title), ())
+               if w and (w <= words or words <= w)}
+        if len({tid for tid, _ in ids}) != 1:   # none, or ambiguous
+            continue
+        (track_id, sp_title), = ids
+        conn.execute("UPDATE track_match SET track_id = ?, matched_at = ? "
+                     "WHERE artist_text = ? AND title_text = ? AND service = 'spotify'",
+                     (track_id, datetime.now().isoformat(), artist, title))
+        fixed.append((artist, title, sp_title))
+    conn.commit()
+    return fixed
+
+
 def get_track_artists(conn: sqlite3.Connection, external_id: str, service: str = "spotify") -> list[str]:
     rows = conn.execute("""
         SELECT a.name FROM track_services ts

@@ -79,6 +79,10 @@ def main():
     conn = db.connect(db_path)
 
     stations = args.stations or list(STATIONS)
+    adopted = db.adopt_sibling_matches(conn)   # free: "no match" -> another spelling's match
+    if adopted:
+        print(f"{len(adopted)} no-match(es) took over the Spotify match of another spelling: " +
+              "; ".join(f"{a} - {t}" for a, t, _ in adopted[:10]) + (" ..." if len(adopted) > 10 else ""))
     queue = mq.build_queue(conn, stations, args.days)
     now = datetime.now()
     new = [i for i in queue if i.state == mq.NEW]

@@ -40,6 +40,9 @@ is still there but no longer updated.)
 - 🧠 **Smart, not wasteful** — every track only ever gets looked up on
   Spotify once (local cache), and only the *diff* gets sent to Spotify
   instead of rebuilding the whole playlist every run.
+- 🔗 **Spellings help each other** — if Spotify's search missed a song but
+  another spelling of it (another station, a "feat." more or less) was
+  matched, that match is reused. Free, no Search call.
 - 🥇 **Always in ranking order** — the most played track is #1; every run
   puts the playlist back in order (one call, no Search budget).
 - 🚫 **Remove a track from a playlist yourself?** It's never added back
