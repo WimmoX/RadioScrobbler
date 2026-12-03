@@ -10,6 +10,10 @@ to a log file under logs/ instead.
 it has none is skipped and the next one down the ranking takes its place, so
 the playlist really gets N tracks (scanning at most N x LOOKAHEAD candidates).
 
+Only the last --days days count (default 90, like the daily report; 0 = all
+history). relisten.nl stations have years of history, so without a window
+their "top" would be an all-time list.
+
 Every run puts the playlist in ranking order (most played first) by replacing
 its contents in one call. Before that it reads the real playlist: a track of
 ours you removed in Spotify goes on this playlist's blocklist and never comes
@@ -27,7 +31,7 @@ Examples:
 import argparse
 import os
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from dotenv import load_dotenv
 
@@ -76,11 +80,17 @@ def _text_blocked(artist, title, keys) -> bool:
     return any(t == bt and ba and ba in a for ba, bt in keys)
 
 
-def top_tracks(conn, daynrs, dayparts, exclude_stations, limit, stations=()):
+DEFAULT_DAYS = 90
+
+
+def top_tracks(conn, daynrs, dayparts, exclude_stations, limit, stations=(), since=None):
     """`stations` (include) limits to those stations; `exclude_stations` drops
     some from all. Prefer include for a station playlist: an exclude list
     silently lets in every station added later."""
     where, params = [], []
+    if since:
+        where.append("played_at >= ?")
+        params.append(since.replace(microsecond=0).isoformat())
     if stations:
         where.append(f"station_slug IN ({','.join('?' * len(stations))})")
         params.extend(stations)
@@ -162,6 +172,8 @@ def main():
     parser.add_argument("--exclude-station", action="append", default=[],
                          help="Zender-ID uitsluiten, herhaalbaar (voor een mix van 'alles behalve')")
     parser.add_argument("--top", type=int, default=30)
+    parser.add_argument("--days", type=int, default=DEFAULT_DAYS,
+                         help=f"Alleen plays van de laatste N dagen (default {DEFAULT_DAYS}; 0 = alles)")
     parser.add_argument("--playlist-key", default=None,
                          help="Lokale sleutel om deze playlist te tracken (default: afgeleid van de naam)")
     args = parser.parse_args()
@@ -175,14 +187,15 @@ def main():
     playlist_key = args.playlist_key or _slugify(args.playlist_name)
 
     candidates = top_tracks(conn, args.daynr, args.daypart, args.exclude_station, args.top * LOOKAHEAD,
-                            stations=args.station)
+                            stations=args.station,
+                            since=datetime.now() - timedelta(days=args.days) if args.days else None)
 
     sp = get_spotify_client()
     budget = quota.SearchBudget(conn)
     resolver = Resolver(conn, sp, budget, find_track_match, total=len(candidates))
     log_lines = [f"Kandidaten: {len(candidates)} (daynr={args.daynr or 'alle'}, "
                  f"daypart={args.daypart or 'alle'}, station={args.station or 'alle'}, "
-                 f"exclude={args.exclude_station}), "
+                 f"exclude={args.exclude_station}, dagen={args.days or 'alle'}), "
                  f"gezocht naar {args.top} nummers met een Spotify-id"]
 
     playlist_id = get_or_create_playlist(sp, conn, playlist_key, args.playlist_name)

@@ -89,3 +89,10 @@ def test_a_song_on_the_blocked_playlist_is_skipped_by_artist_and_title():
     keys = {(_db.artist_key("B"), _db.title_key("song"))}
     uris, _ = build_playlist.pick_tracks(r, cands("A", "B", "C"), top=2, blocked_keys=keys)
     assert uris == ["uA", "uC"] and ("B", "Song") not in r.asked
+
+
+def test_since_leaves_out_older_plays(conn):
+    _seed(conn)
+    from datetime import datetime
+    rows = build_playlist.top_tracks(conn, [], [], [], 10, since=datetime(2026, 9, 2))
+    assert "S" not in [r[0] for r in rows]

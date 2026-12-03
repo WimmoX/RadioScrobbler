@@ -114,7 +114,7 @@ history, so the more often you scrape, the longer your own history grows.
 ```
 
 Every station automatically gets its own **"RadioScrobbler - <name> Top 90"**
-playlist (its 90 most played tracks): `full_sync.sh` builds one for every
+playlist (its 90 most played tracks of the last 90 days): `full_sync.sh` builds one for every
 station in `stations.py`, so a new station gets its playlist on the next run.
 Override the name per station in `TOP90_NAMES`.
 
@@ -132,7 +132,8 @@ specific time slot — or a combination of them:
 .venv/bin/python3 build_playlist.py "Weekend Energy" --daynr 5 --daypart 3 --daynr 6
 ```
 
-It only prints a short summary — the full per-track detail goes to a log
+Only the last 90 days count (`--days N` to change it, `--days 0` for all
+history), just like the daily report. It only prints a short summary — the full per-track detail goes to a log
 file under `logs/` instead, so this stays cheap to run from anywhere
 (including an LLM-driven workflow) regardless of how many tracks it processes.
 
