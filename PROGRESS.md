@@ -114,6 +114,10 @@ De functies in `db.py` nemen en geven nog steeds de id's van een dienst (Spotify
   "Siouxsie & The Banshees", Spotify "Siouxsie and the Banshees"), en een
   gecombineerde Spotify-credit ("Elvis Costello & The Attractions") werd niet
   gesplitst. Beide gerepareerd in `matching._artist_matches`.
+  Daarna eenmalig (keuze Willem): de 254 Spotify-no-matches met "&" of
+  " and " in de artiest gewist, zodat ze als nieuw nummer door stap 1–2 gaan
+  (backup: `data/radioscrobbler.db.voor-ampersand-20261206` op de NAS).
+  Uitgezonderd: Beyoncé & Jay-Z – Déjà Vu (handmatig op geen match gezet).
 - **`matching_queue.py`** (module) — één gedeelde volgorde voor alles wat
   matcht (`match_tracks.py`, `sync_playlist.py`, `match_relisten.py`,
   `match_reccobeats_backlog.py`). **Popularity = aantal keer gespeeld** (+1
