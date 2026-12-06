@@ -15,8 +15,8 @@ STATIONS = {
     "be/studiobrussel": "Studio Brussel",
 }
 
-# Every station gets a "RadioScrobbler - <name>" top 90 playlist (all history,
-# that station only), refreshed by full_sync.sh: a station added with
+# Every station gets a "RadioScrobbler - <name>" top 90 playlist (last 90
+# days, that station only), refreshed by full_sync.sh: a station added with
 # add_station.py gets its playlist on the next run without further changes.
 # The name is "<station name> Top 90" unless overridden here (the names the
 # existing playlists were created with). Keep this BELOW STATIONS too.
