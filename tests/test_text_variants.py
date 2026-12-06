@@ -1,4 +1,5 @@
 import matching
+from matching import best_candidate
 import reccobeats
 import sync_playlist
 
@@ -89,3 +90,17 @@ def test_spotify_plain_query_is_only_used_when_the_structured_one_finds_nothing(
             calls.append(q)
             return {"tracks": {"items": [item("Queen", "Radio Ga Ga")]}}
     assert sync_playlist.find_track_match(SpDirect(), "Queen", "Radio Ga Ga", Budget()) and len(calls) == 1
+
+
+def test_ampersand_and_and_are_the_same_artist():
+    # RS-021: every 'Siouxsie & The Banshees' track used to be a no-match
+    items = [{"name": "Dear Prudence", "artists": [{"name": "Siouxsie and the Banshees"}]}]
+    assert best_candidate(items, "Siouxsie & The Banshees", "Dear Prudence") is items[0]
+    items = [{"name": "I Would Die 4 U", "artists": [{"name": "Prince & The Revolution"}]}]
+    assert best_candidate(items, "Prince and the Revolution", "I Would Die 4 U") is items[0]
+
+
+def test_a_combined_spotify_credit_is_split_like_ours():
+    items = [{"name": "I Want You", "artists": [{"name": "Elvis Costello & The Attractions"}]}]
+    assert best_candidate(items, "Elvis Costello", "I Want You") is items[0]
+    assert best_candidate(items, "Queen", "I Want You") is None

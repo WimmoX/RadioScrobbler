@@ -507,3 +507,20 @@ plafond: start 300 per 23 uur, +20 na elke run die zijn hele toelage
 opmaakte zonder blokkade, en bij de eerste `QUOTA_EXCEEDED` vast op
 (calls in het venster) − 20 (`quota.ApiBudget`, tabel `api_quota_state`).
 Anders dan RS-010 stopt het klimmen bij de eerste echte blokkade (les RS-017).
+
+**RS-021 — "&" en "and" zijn voor Spotify hetzelfde, voor onze check niet
+(2026-12-06).** Siouxsie – Dear Prudence (55× gedraaid in 90 dagen) en elk
+ander nummer van "Siouxsie & The Banshees" stond op "geen match", net als Tom
+Petty & The Heartbreakers, Lloyd Cole & The Commotions, Martha & The Muffins.
+Spotify gaf het juiste nummer gewoon als eerste resultaat, maar onder
+"Siouxsie **and** the Banshees"; `_artist_matches` vergeleek
+"siouxsiethebanshees" met "siouxsieandthebanshees" en keurde het af.
+Verwant: Spotify credit "Elvis Costello & The Attractions" als één artiest,
+de radio zegt "Elvis Costello". Fix: `&` wordt `and` bij het normaliseren, en
+Spotify's credit wordt net als de onze op scheidingstekens gesplitst.
+Ontdekt doordat de no-matches op aantal plays gesorteerd werden: een rij
+beroemde nummers zonder match wijst op een fout in de matcher, niet op een
+gat in de catalogus.
+→ Een no-match is een bewering van óns over Spotify. Laat vaak gedraaide
+no-matches af en toe opnieuw zoeken (stap 3 van `match_tracks.py`) en kijk
+bij een opvallend rijtje eerst naar de matcher.

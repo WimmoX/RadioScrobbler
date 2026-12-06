@@ -103,11 +103,17 @@ De functies in `db.py` nemen en geven nog steeds de id's van een dienst (Spotify
   het Search-budget over is zoekt hij nummers opnieuw waarvoor Spotify "geen
   match" zei, als de radio ze blijft draaien: ≥ 10 plays in 90 dagen (alle
   schrijfwijzen samen, venster vanaf middernacht), laatste poging > 30 dagen
-  geleden, meest gedraaid eerst, max 50 per run (`--retry-limit`, 0 = uit).
+  geleden, meest gedraaid eerst, zolang het budget strekt (`--retry-limit N`
+  begrenst, 0 = uit).
   Een treffer vervangt de no-match, ook voor de andere schrijfwijzen
   (`db.share_new_match`); een misser schuift de volgende poging een maand op.
   Bij de start stonden er 208 klaar (o.a. Siouxsie – Dear Prudence, Tom Petty
   – Refugee, Lloyd Cole – Rattlesnakes); `--explain` toont ze.
+  Dezelfde dag gevonden waarom zulke bekende nummers geen match hadden
+  (RS-021): de artiestencheck zag "&" en "and" niet als gelijk (radio
+  "Siouxsie & The Banshees", Spotify "Siouxsie and the Banshees"), en een
+  gecombineerde Spotify-credit ("Elvis Costello & The Attractions") werd niet
+  gesplitst. Beide gerepareerd in `matching._artist_matches`.
 - **`matching_queue.py`** (module) — één gedeelde volgorde voor alles wat
   matcht (`match_tracks.py`, `sync_playlist.py`, `match_relisten.py`,
   `match_reccobeats_backlog.py`). **Popularity = aantal keer gespeeld** (+1

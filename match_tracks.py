@@ -16,7 +16,7 @@ played once got Spotify before a candidate played twenty times.
 A track played once and not seen for 90 days no longer gets Spotify calls.
   3. with what Search budget is left: tracks Spotify said "no match" for but
      the radio keeps playing (>= 10 plays in 90 days) are searched again,
-     at most once a month each and RETRY_PER_RUN per run (matching_queue.
+     at most once a month each, for as long as the budget lasts (matching_queue.
      nomatch_retries). A hit replaces the "no match", also for the track's
      other spellings.
 Prints a progress line every 200 tracks.
@@ -45,9 +45,6 @@ from sync_playlist import find_track_match, get_spotify_client, get_track
 # the rolling 24h window (see quota.SearchBudget.max_wait_seconds). The daily
 # run spends its budget in ~8 minutes, so 20 minutes is plenty.
 MAX_BUDGET_WAIT = 20 * 60
-# Step 3 (re-searching old "no match" answers): tracks per run. Two Search
-# calls each at most, so this leaves most of the daily budget for new tracks.
-RETRY_PER_RUN = 50
 
 
 
@@ -71,8 +68,9 @@ def _retry_nomatches(resolver, conn, stations, args):
     """Step 3: re-search old "no match" answers (see module docstring)."""
     retries = mq.nomatch_retries(conn, queue=mq.build_queue(conn, stations, args.days))
     due = len(retries)
-    retries = retries[:args.retry_limit]
-    resolver.start_phase(f"3. no-matches searched again ({due} due, max {args.retry_limit} per run)", len(retries))
+    if args.retry_limit is not None:
+        retries = retries[:args.retry_limit]
+    resolver.start_phase(f"3. no-matches searched again ({due} due, as many as the Search budget allows)", len(retries))
     found, asked = [], 0
     for r in retries:
         if args.limit is not None and resolver.new_lookups >= args.limit:
@@ -97,8 +95,8 @@ def main():
                         help="Only tracks played in the last N days (default: all history)")
     parser.add_argument("--limit", type=int, default=None,
                         help="Stop after this many new lookups (Spotify + ReccoBeats), default: no limit")
-    parser.add_argument("--retry-limit", type=int, default=RETRY_PER_RUN,
-                        help=f"Step 3: re-search at most this many old no-matches (default {RETRY_PER_RUN}, 0 = off)")
+    parser.add_argument("--retry-limit", type=int, default=None,
+                        help="Step 3: re-search at most this many old no-matches (default: as many as the budget allows, 0 = off)")
     parser.add_argument("--explain", type=int, metavar="N", default=None,
                         help="Only print the first N tracks of each step and why, then exit")
     args = parser.parse_args()
@@ -178,7 +176,7 @@ def main():
         keep_going = _run(resolver, spotify_queue, conn, args.limit, needs_spotify=True)
 
         # 3. budget left: search again for no-matches the radio keeps playing
-        if keep_going and resolver.spotify_available and args.retry_limit > 0:
+        if keep_going and resolver.spotify_available and args.retry_limit != 0:
             _retry_nomatches(resolver, conn, stations, args)
     budget.finish()
 

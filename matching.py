@@ -60,8 +60,10 @@ def _normalize_artist(name: str) -> str:
     """'Fischer-Z' and 'Fischer Z' (radio vs Spotify's stylisation) should be
     treated as the same artist, so strip everything but letters/digits
     (after transliterating accents, not just discarding them). Also drop a
-    leading 'The ' ('Bangles' vs Spotify's 'The Bangles')."""
+    leading 'The ' ('Bangles' vs Spotify's 'The Bangles'), and read '&' as
+    'and' (RS-021: every 'Siouxsie & The Banshees' track was a no-match)."""
     name = re.sub(r"^the\s+", "", _strip_accents(name.lower()))
+    name = name.replace("&", " and ")   # 'Siouxsie & The Banshees' = Spotify's 'Siouxsie and the Banshees'
     return re.sub(r"[^a-z0-9]", "", name)
 
 
@@ -74,7 +76,10 @@ def _artist_matches(item: dict, artist: str) -> bool:
     # Spotify has wins.
     searched = {_normalize_artist(n) for n in _ARTIST_SEPARATORS.split(artist) if n.strip()}
     searched.add(_normalize_artist(artist))
-    on_track = {_normalize_artist(a["name"]) for a in item["artists"]}
+    # Spotify's own credit can be a combined name too ('Elvis Costello & The
+    # Attractions' for what the radio calls 'Elvis Costello'): split it the same way.
+    on_track = {_normalize_artist(n) for a in item["artists"]
+                for n in [a["name"], *_ARTIST_SEPARATORS.split(a["name"])] if n.strip()}
     return bool(searched & on_track)
 
 
