@@ -99,6 +99,15 @@ De functies in `db.py` nemen en geven nog steeds de id's van een dienst (Spotify
   1 play vóór een kandidaat met 20 plays ging. Voortgangsregel elke 200
   nummers. `--explain N` toont alleen de eerste N per stap en waarom (aantal
   plays, laatst gespeeld, staat), zonder iets te matchen.
+  **Stap 3 (sinds 2026-12-06): no-matches opnieuw zoeken.** Met wat er van
+  het Search-budget over is zoekt hij nummers opnieuw waarvoor Spotify "geen
+  match" zei, als de radio ze blijft draaien: ≥ 10 plays in 90 dagen (alle
+  schrijfwijzen samen, venster vanaf middernacht), laatste poging > 30 dagen
+  geleden, meest gedraaid eerst, max 50 per run (`--retry-limit`, 0 = uit).
+  Een treffer vervangt de no-match, ook voor de andere schrijfwijzen
+  (`db.share_new_match`); een misser schuift de volgende poging een maand op.
+  Bij de start stonden er 208 klaar (o.a. Siouxsie – Dear Prudence, Tom Petty
+  – Refugee, Lloyd Cole – Rattlesnakes); `--explain` toont ze.
 - **`matching_queue.py`** (module) — één gedeelde volgorde voor alles wat
   matcht (`match_tracks.py`, `sync_playlist.py`, `match_relisten.py`,
   `match_reccobeats_backlog.py`). **Popularity = aantal keer gespeeld** (+1

@@ -14,6 +14,11 @@ of plays, all history). Two steps (since 2026-10-05):
 Before, Spotify went to new tracks first (80% of the budget), so a track
 played once got Spotify before a candidate played twenty times.
 A track played once and not seen for 90 days no longer gets Spotify calls.
+  3. with what Search budget is left: tracks Spotify said "no match" for but
+     the radio keeps playing (>= 10 plays in 90 days) are searched again,
+     at most once a month each and RETRY_PER_RUN per run (matching_queue.
+     nomatch_retries). A hit replaces the "no match", also for the track's
+     other spellings.
 Prints a progress line every 200 tracks.
 
 Examples:
@@ -40,6 +45,9 @@ from sync_playlist import find_track_match, get_spotify_client, get_track
 # the rolling 24h window (see quota.SearchBudget.max_wait_seconds). The daily
 # run spends its budget in ~8 minutes, so 20 minutes is plenty.
 MAX_BUDGET_WAIT = 20 * 60
+# Step 3 (re-searching old "no match" answers): tracks per run. Two Search
+# calls each at most, so this leaves most of the daily budget for new tracks.
+RETRY_PER_RUN = 50
 
 
 
@@ -59,6 +67,28 @@ def _run(resolver, items, conn, limit, needs_spotify):
     return True
 
 
+def _retry_nomatches(resolver, conn, stations, args):
+    """Step 3: re-search old "no match" answers (see module docstring)."""
+    retries = mq.nomatch_retries(conn, queue=mq.build_queue(conn, stations, args.days))
+    due = len(retries)
+    retries = retries[:args.retry_limit]
+    resolver.start_phase(f"3. no-matches searched again ({due} due, max {args.retry_limit} per run)", len(retries))
+    found, asked = [], 0
+    for r in retries:
+        if args.limit is not None and resolver.new_lookups >= args.limit:
+            break
+        uri, how = resolver.resolve(r.item.artist, r.item.title, force=True)
+        if how == "spotify":
+            asked += 1
+            if uri:
+                found.append(f"{r.item.artist} - {r.item.title}")
+                db.share_new_match(conn, r.item.artist, r.item.title, r.item.variants)
+        if not resolver.spotify_available:
+            break
+    print(f"Searched {asked} no-match(es) again, {len(found)} now found"
+          + (": " + "; ".join(found[:10]) + (" ..." if len(found) > 10 else "") if found else ""), flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("stations", nargs="*", metavar="station",
@@ -67,6 +97,8 @@ def main():
                         help="Only tracks played in the last N days (default: all history)")
     parser.add_argument("--limit", type=int, default=None,
                         help="Stop after this many new lookups (Spotify + ReccoBeats), default: no limit")
+    parser.add_argument("--retry-limit", type=int, default=RETRY_PER_RUN,
+                        help=f"Step 3: re-search at most this many old no-matches (default {RETRY_PER_RUN}, 0 = off)")
     parser.add_argument("--explain", type=int, metavar="N", default=None,
                         help="Only print the first N tracks of each step and why, then exit")
     args = parser.parse_args()
@@ -102,6 +134,11 @@ def main():
             for item in items[:args.explain]:
                 print(f"  {item.reason()}: {item.artist} - {item.title}"
                       + (f"  (+{len(item.variants) - 1} other spelling(s))" if len(item.variants) > 1 else ""))
+        retries = mq.nomatch_retries(conn, now, queue=queue)
+        print(f"-- no-matches due for another search: {len(retries)} (first {args.explain}):")
+        for r in retries[:args.explain]:
+            print(f"  {r.recent_plays} plays in {mq.RETRY_WINDOW_DAYS} days, last tried {r.last_tried:%Y-%m-%d}: "
+                  f"{r.item.artist} - {r.item.title}")
         return
 
     # Tracks Spotify settled under one spelling: give the other spellings the same answer (no API calls).
@@ -138,7 +175,11 @@ def main():
         direct_allowance = track_budget.allowance()
         resolver.direct_checks_left = direct_allowance
         resolver.start_phase("2. Spotify queue (verify + not found by ReccoBeats)", len(spotify_queue))
-        _run(resolver, spotify_queue, conn, args.limit, needs_spotify=True)
+        keep_going = _run(resolver, spotify_queue, conn, args.limit, needs_spotify=True)
+
+        # 3. budget left: search again for no-matches the radio keeps playing
+        if keep_going and resolver.spotify_available and args.retry_limit > 0:
+            _retry_nomatches(resolver, conn, stations, args)
     budget.finish()
 
     if direct_allowance or resolver.direct_blocked:

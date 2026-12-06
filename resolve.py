@@ -67,13 +67,15 @@ class Resolver:
     def new_lookups(self) -> int:
         return self.spotify_lookups + self.reccobeats_lookups + self.direct_confirmed
 
-    def resolve(self, artist: str, title: str) -> tuple[str | None, str]:
-        result = self._resolve(artist, title)
+    def resolve(self, artist: str, title: str, force: bool = False) -> tuple[str | None, str]:
+        """`force`: ask Spotify even if it already answered (re-searching an
+        old "no match", match_tracks.py step 3); the new answer replaces the old."""
+        result = self._resolve(artist, title, force)
         self.processed += 1
         self._progress()
         return result
 
-    def _resolve(self, artist: str, title: str) -> tuple[str | None, str]:
+    def _resolve(self, artist: str, title: str, force: bool = False) -> tuple[str | None, str]:
         """Returns (uri or None, how) where how is one of:
         'cached'    already resolved (uri None = confirmed no match)
         'spotify'   looked up on Spotify just now (uri None = Spotify has no match)
@@ -82,7 +84,7 @@ class Resolver:
         'untried'   Spotify unavailable and ReccoBeats has nothing: nothing recorded
                     for Spotify, so a later run can still ask it"""
         is_cached, uri = db.get_cached_match(self.conn, artist, title)
-        if is_cached:
+        if is_cached and not force:
             return uri, "cached"
 
         if uri and self.spotify_available and self.spotify_track and self.direct_checks_left > 0:

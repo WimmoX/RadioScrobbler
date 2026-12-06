@@ -24,6 +24,14 @@ import db
 NEW, VERIFY, DONE = "new", "verify", "done"
 ONE_OFF_EXPIRY = timedelta(days=90)
 
+# Re-searching "no match" (match_tracks.py step 3): Spotify's answer is not
+# final for a track the radio keeps playing — the catalogue changes, and the
+# 2-call search may have been unlucky. Only for tracks played often lately,
+# and not more than once per RETRY_AFTER per track.
+RETRY_MIN_PLAYS = 10
+RETRY_WINDOW_DAYS = 90
+RETRY_AFTER = timedelta(days=30)
+
 
 @dataclass
 class QueueItem:
@@ -117,6 +125,46 @@ def build_queue(conn, stations=None, days: int | None = None) -> list[QueueItem]
 
     items.sort(key=lambda i: (-i.play_count, -i.last_seen.timestamp(), i.artist.lower(), i.title.lower()))
     return items
+
+
+@dataclass
+class RetryItem:
+    item: QueueItem
+    recent_plays: int        # plays in the last RETRY_WINDOW_DAYS (all spellings)
+    last_tried: datetime     # newest "no match" answer among its spellings
+
+
+def nomatch_retries(conn, now: datetime | None = None, min_plays: int = RETRY_MIN_PLAYS,
+                    window_days: int = RETRY_WINDOW_DAYS, retry_after: timedelta = RETRY_AFTER,
+                    queue: list[QueueItem] | None = None) -> list[RetryItem]:
+    """Tracks Spotify said "no match" for, that no spelling has a verified match
+    for, played at least `min_plays` times in the last `window_days` (window
+    starts at midnight, like report and playlists), and last asked more than
+    `retry_after` ago. Most played lately first."""
+    now = now or datetime.now()
+    since = db.window_start(window_days, now).isoformat()
+    recent = {(a, t): n for a, t, n in conn.execute(
+        "SELECT artist, title, COUNT(*) FROM plays WHERE played_at >= ? GROUP BY artist, title", (since,))}
+    tried = {(a, t): datetime.fromisoformat(at) for a, t, at in conn.execute(
+        "SELECT artist_text, title_text, matched_at FROM track_match "
+        "WHERE service = 'spotify' AND track_id IS NULL")}
+    status = _spotify_status(conn)
+    out = []
+    for item in (queue if queue is not None else build_queue(conn)):
+        if item.state != DONE:
+            continue
+        lowered = [(a.lower(), t.lower()) for a, t in item.variants]
+        if any(status.get(v) == "verified" for v in lowered):
+            continue
+        times = [tried[v] for v in lowered if v in tried]
+        if not times:
+            continue
+        n = sum(recent.get(v, 0) for v in item.variants)
+        last = max(times)
+        if n >= min_plays and now - last >= retry_after:
+            out.append(RetryItem(item, n, last))
+    out.sort(key=lambda r: (-r.recent_plays, r.last_tried))
+    return out
 
 
 def propagate(conn, items) -> int:

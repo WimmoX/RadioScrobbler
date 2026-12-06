@@ -613,6 +613,25 @@ def copy_match(conn: sqlite3.Connection, artist: str, title: str, targets) -> in
     return written
 
 
+def share_new_match(conn: sqlite3.Connection, artist: str, title: str, targets) -> int:
+    """After (artist, title) got a Spotify match on a re-search of an old "no
+    match": the other spellings take it over too, also those that have a
+    "no match" of their own (copy_match leaves those alone). Returns rows written."""
+    row = conn.execute(
+        "SELECT track_id FROM track_match WHERE artist_text = ? AND title_text = ? AND service = 'spotify'",
+        (artist.lower(), title.lower())).fetchone()
+    if not row or row[0] is None:
+        return 0
+    written = 0
+    for t_artist, t_title in targets:
+        written += conn.execute(
+            "UPDATE track_match SET track_id = ?, matched_at = ? "
+            "WHERE artist_text = ? AND title_text = ? AND service = 'spotify' AND track_id IS NULL",
+            (row[0], datetime.now().isoformat(), t_artist.lower(), t_title.lower())).rowcount
+    conn.commit()
+    return written + copy_match(conn, artist, title, targets)
+
+
 def adopt_sibling_matches(conn: sqlite3.Connection) -> list[tuple[str, str, str]]:
     """Free fix for Spotify "no match" rows: when another spelling of the same
     song already has a verified Spotify match, take that one over. Same song
