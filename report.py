@@ -332,14 +332,37 @@ def queue_eta(queue_now, per_run, inflow, now) -> dict | None:
                     f"laatste stuk gaat wat trager."}
 
 
+SILENT_HOURS = 24
+
+
+def silent_stations(per_station: dict, now: datetime, hours: int = SILENT_HOURS) -> list[tuple[str, str | None]]:
+    """Stations whose newest stored play is older than `hours` (or that have none).
+
+    A scrape that loads fine but finds nothing new does not fail, so this is
+    the only sign that a source (e.g. OnlineRadioBox) stopped logging a station.
+    """
+    edge = (now - timedelta(hours=hours)).isoformat()
+    return [(slug, s["last"]) for slug, s in per_station.items() if not s["last"] or s["last"] < edge]
+
+
+def silent_text(slug: str, last: str | None, now: datetime) -> str:
+    if not last:
+        return f"{STATIONS[slug]}: nog nooit een play opgeslagen"
+    hours = (now - datetime.fromisoformat(last)).total_seconds() / 3600
+    since = f"{hours:.0f} uur" if hours < 48 else f"{hours / 24:.1f} dagen".replace(".", ",")
+    return f"{STATIONS[slug]}: al {since} niets nieuws (laatste play {last[:16].replace('T', ' ')})"
+
+
 def render(info: dict, d: dict, failures: int) -> tuple[str, str, str]:
     now = info["finished"]
     ok = failures == 0
     new_plays = sum(s["new"] for s in info["scrapes"].values())
     plus = sum(p["added"] for p in info["playlists"])
     minus = sum(p["removed"] for p in info["playlists"])
+    silent = silent_stations(d["per_station"], now)
     subject = (f"📻 RadioScrobbler {nl_date(now)}: {'✅' if ok else f'⚠️ {failures} fout'} · "
-               f"{n(new_plays)} nieuwe plays · playlists +{plus}/−{minus}")
+               + (f"🔇 {len(silent)} zender{'s' if len(silent) > 1 else ''} stil · " if silent else "")
+               + f"{n(new_plays)} nieuwe plays · playlists +{plus}/−{minus}")
 
     queue = info["queue"]
     in_queue = (queue[1] + queue[2]) if queue else None
@@ -365,6 +388,12 @@ def render(info: dict, d: dict, failures: int) -> tuple[str, str, str]:
         items = "".join(f"<li><code>{e(f)}</code></li>" for f in info["failed"])
         rows.append(section("⚠️ Mislukte stappen", f'<ul style="margin:0;padding-left:18px;color:{BAD}">{items}</ul>',
                             "Details staan in het log op de NAS."))
+
+    if silent:
+        items = "".join(f"<li>{e(silent_text(slug, last, now))}</li>" for slug, last in silent)
+        rows.append(section("🔇 Stille zenders", f'<ul style="margin:0;padding-left:18px;color:{WARN}">{items}</ul>',
+                            f"Geen enkele nieuwe play in de laatste {SILENT_HOURS} uur. De scrape faalt dan niet, "
+                            "maar de bron logt de zender niet (meer): kijk op de zenderpagina van de bron."))
 
     # Tiles
     budget_note = (f"geblokkeerd tot {budget['blocked_until'][:16]}" if budget["blocked_until"]
@@ -423,6 +452,9 @@ def render(info: dict, d: dict, failures: int) -> tuple[str, str, str]:
             more = f" en nog {len(fresh) - 3}" if len(fresh) > 3 else ""
             fresh_html = (f'<div style="font-size:12px;color:{MUTED};margin-top:4px">✨ {len(fresh)} voor het eerst '
                           f'op deze zender: {shown}{more}</div>')
+        silent_html = "".join(
+            f'<div style="font-size:12px;color:{WARN};margin:0 0 6px">🔇 {e(silent_text(sl, last, now))}</div>'
+            for sl, last in silent if sl == slug)
         st_rows.append(
             f'<tr><td style="padding:12px 0;border-bottom:1px solid {LINE}">'
             f'<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>'
@@ -431,7 +463,7 @@ def render(info: dict, d: dict, failures: int) -> tuple[str, str, str]:
             f'{bar(s["plays"], max_plays)} &nbsp;{n(s["plays"])} plays · {n(s["unique"])} nummers (24 u)</td></tr></table>'
             f'<div style="font-size:12px;color:{MUTED};margin:2px 0 6px">{source} · '
             f'{n(scrape.get("new", 0))} nieuw opgehaald · historie sinds {e((s["first"] or "?")[:10])} '
-            f'({n(s["total"])} plays)</div>{top}{fresh_html}</td></tr>')
+            f'({n(s["total"])} plays)</div>{silent_html}{top}{fresh_html}</td></tr>')
     rows.append(section("📡 Per zender", f'<table role="presentation" width="100%" '
                         f'cellspacing="0" cellpadding="0">{"".join(st_rows)}</table>',
                         f"Plays en nieuwe nummers: afgelopen 24 uur. Top 10: afgelopen {TOP_DAYS} dagen."))
@@ -607,6 +639,9 @@ def render_text(info, d, failures, subject) -> str:
     out = [subject, ""]
     if info["failed"]:
         out += ["MISLUKT:"] + [f"  {f}" for f in info["failed"]] + [""]
+    silent = silent_stations(d["per_station"], info["finished"])
+    if silent:
+        out += ["STILLE ZENDERS:"] + [f"  {silent_text(sl, last, info['finished'])}" for sl, last in silent] + [""]
     out.append("PLAYLISTS")
     for p in info["playlists"]:
         out.append(f"  {p['name']}: +{p['added']} -{p['removed']} ({p['total']})  {p['link']}")
