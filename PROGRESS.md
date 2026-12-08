@@ -595,6 +595,14 @@ anders lopen twee historieën uiteen. Bijwerken naar een nieuwe commit: zie
 README, "Docker" (bouwen op de NAS, `RS_TAG` in `.env` aanpassen,
 `docker compose up -d`).
 
+**Stille zenders (2026-12-08).** Het dagrapport waarschuwt als een zender al
+24 uur geen nieuwe play heeft: het onderwerp krijgt "🔇 N zender(s) stil",
+er komt een blok "Stille zenders" bovenaan en een regel bij de zender zelf.
+Aanleiding: OnlineRadioBox logde Penguin Classics van 4 dec 15:09 tot 7 dec
+15:54 niet. De scrape faalde niet (de pagina's laadden, maar waren leeg),
+dus het rapport zei alleen "0 nieuw opgehaald". Dat gat is niet meer terug
+te halen, want relisten heeft geen Penguin Classics.
+
 ## Welke playlists worden bijgehouden (2026-09-29)
 Alle playlists die beginnen met **"RadioScrobbler - "** (via `build_playlist.py`,
 zelfde opties als bij het aanmaken): Zeilsteen Top 90, Kink Distortion Sunday
