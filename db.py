@@ -632,6 +632,26 @@ def share_new_match(conn: sqlite3.Connection, artist: str, title: str, targets) 
     return written + copy_match(conn, artist, title, targets)
 
 
+def prune_orphan_candidates(conn: sqlite3.Connection) -> int:
+    """Remove tracks that only hold an unconfirmed Spotify candidate id and that
+    nothing uses any more: no spelling points to them (it was later matched to
+    another track by Spotify's own search, or set to "no match"), and they are
+    in no playlist, blocklist or audio profile. Left behind by save_match,
+    copy_match, share_new_match and adopt_sibling_matches, which repoint a
+    spelling without looking back. Returns the number of tracks removed."""
+    ids = [r[0] for r in conn.execute("""
+        SELECT ts.track_id FROM track_services ts
+        WHERE ts.service = 'spotify' AND ts.verified = 0
+          AND NOT EXISTS (SELECT 1 FROM track_match m WHERE m.track_id = ts.track_id)
+          AND NOT EXISTS (SELECT 1 FROM playlist_tracks p WHERE p.track_id = ts.track_id)
+          AND NOT EXISTS (SELECT 1 FROM blocklist b WHERE b.track_id = ts.track_id)
+          AND NOT EXISTS (SELECT 1 FROM audio_features a WHERE a.track_id = ts.track_id)""")]
+    for table, col in (("track_services", "track_id"), ("track_artists", "track_id"), ("tracks", "id")):
+        conn.executemany(f"DELETE FROM {table} WHERE {col} = ?", [(i,) for i in ids])
+    conn.commit()
+    return len(ids)
+
+
 def adopt_sibling_matches(conn: sqlite3.Connection) -> list[tuple[str, str, str]]:
     """Free fix for Spotify "no match" rows: when another spelling of the same
     song already has a verified Spotify match, take that one over. Same song

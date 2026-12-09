@@ -198,6 +198,9 @@ def main():
     if budget.blocked or budget.exhausted():
         print(f"Spotify Search budget used up for now (limit={budget.limit}/24h, "
               f"blocked_until={budget.blocked_until}).")
+    pruned = db.prune_orphan_candidates(conn)
+    if pruned:
+        print(f"Removed {pruned} leftover candidate track(s) no spelling uses any more.")
     verified, unverified = conn.execute(
         "SELECT COALESCE(SUM(verified), 0), COALESCE(SUM(1 - verified), 0) "
         "FROM track_services WHERE service = 'spotify'").fetchone()

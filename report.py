@@ -203,7 +203,8 @@ def gather(conn, since: str) -> dict:
             "SELECT call_limit, frozen FROM api_quota_state WHERE endpoint = 'get_track'").fetchone()
     except sqlite3.OperationalError:
         d["get_track_quota"] = None
-    d["queue_now"] = queue_size(conn)
+    counts = queue_counts(conn)
+    d["queue_now"], d["parked"] = counts if counts else (None, None)
     # Inflow: tracks heard for the very first time (any station, any spelling
     # case), per day over the last week. Each of those joins the Spotify queue.
     week = (datetime.now() - timedelta(days=7)).isoformat()
@@ -215,16 +216,25 @@ def gather(conn, since: str) -> dict:
     return d
 
 
-def queue_size(conn) -> int | None:
-    """Spotify queue right now (after this run): new + to verify, not expired;
-    the same count match_tracks.py prints at its start."""
+def queue_counts(conn) -> tuple[int, int] | None:
+    """(open, parked) right now, after this run. Open: new + to verify, not
+    expired; the same count match_tracks.py prints at its start. Parked: not
+    settled either, but played once, too long ago (ONE_OFF_EXPIRY); they rejoin
+    the queue when the radio plays them again."""
     try:
         import matching_queue as mq
         now = datetime.now()
-        return sum(1 for i in mq.build_queue(conn) if i.state in (mq.NEW, mq.VERIFY) and not i.expired(now))
+        todo = [i for i in mq.build_queue(conn) if i.state in (mq.NEW, mq.VERIFY)]
+        parked = sum(1 for i in todo if i.expired(now))
+        return len(todo) - parked, parked
     except Exception as exc:                       # the report must never fail on this
         print(f"(queue size failed: {exc})")
         return None
+
+
+def queue_size(conn) -> int | None:
+    counts = queue_counts(conn)
+    return counts[0] if counts else None
 
 
 QUEUE_RE = r"(\d+) tracks \(.*?\): (\d+) new, (\d+) to verify"
@@ -599,8 +609,9 @@ def render(info: dict, d: dict, failures: int) -> tuple[str, str, str]:
         ]),
         ("🟢 Spotify", [
             ("Matches bevestigd", n(t["spotify_verified"]), ""),
-            ("Kandidaten", n(t["spotify_candidates"]), "nog niet door Spotify bevestigd"),
             ("Wachtrij", n(d["queue_now"]) if d.get("queue_now") is not None else "?", "nieuw + te bevestigen"),
+            ("Geparkeerd", n(d["parked"]) if d.get("parked") is not None else "?",
+             "1× gedraaid, >90 dagen geleden; terug als de radio ze weer draait"),
         ]),
         ("🎛️ Overig", [
             ("Audioprofielen", n(t["audio_features"]), "ReccoBeats"),
