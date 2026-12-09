@@ -603,6 +603,29 @@ Aanleiding: OnlineRadioBox logde Penguin Classics van 4 dec 15:09 tot 7 dec
 dus het rapport zei alleen "0 nieuw opgehaald". Dat gat is niet meer terug
 te halen, want relisten heeft geen Penguin Classics.
 
+**Achtergebleven kandidaten opgeruimd (2026-12-09).** "Kandidaten" in het
+rapport (7.167) wachtte nergens op. Het waren drie groepen:
+- 5.469 tracks met een onbevestigd Spotify-id waar geen schrijfwijze meer naar
+  wijst. De schrijfwijze kreeg later via Search een ander id of werd
+  no-match. `save_match`, `copy_match`, `share_new_match` en
+  `adopt_sibling_matches` laten het oude track dan staan.
+- 1.698 eenmalig gedraaide nummers van langer dan 90 dagen geleden. Die worden
+  bewust niet gezocht.
+- Al het andere was al via de rechtstreekse check (`GET /v1/tracks/{id}`)
+  bevestigd. Dat is ook een bevestiging door Spotify en telt mee bij
+  "bevestigd".
+
+`db.prune_orphan_candidates` ruimt de eerste groep nu op aan het eind van elke
+`match_tracks`-run. Tracks in `playlist_tracks`, `blocklist` of
+`audio_features` blijven staan. Dat zijn er 2.172, allemaal in de bevroren
+stations-playlists. Eenmalig opgeruimd: 3.297 tracks (backup
+`data/radioscrobbler.db.voor-kandidaten-20261209`). Daarna 3.870 kandidaten
+en 18.834 bevestigd.
+
+In het rapport vervangt de tegel "Geparkeerd" de tegel "Kandidaten". Die
+telt de nummers die niet beslist zijn maar ook niet in de wachtrij staan: 1×
+gedraaid, langer dan 90 dagen geleden. Dat waren er 2.058.
+
 ## Welke playlists worden bijgehouden (2026-09-29)
 Alle playlists die beginnen met **"RadioScrobbler - "** (via `build_playlist.py`,
 zelfde opties als bij het aanmaken): Zeilsteen Top 90, Kink Distortion Sunday
