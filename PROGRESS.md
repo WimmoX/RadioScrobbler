@@ -603,6 +603,13 @@ Aanleiding: OnlineRadioBox logde Penguin Classics van 4 dec 15:09 tot 7 dec
 dus het rapport zei alleen "0 nieuw opgehaald". Dat gat is niet meer terug
 te halen, want relisten heeft geen Penguin Classics.
 
+**Geslaagde terugval is een waarschuwing (2026-12-15).** relisten.nl gaf
+op 15 december de hele ochtend 508/503 voor kinkdistortion en radio2. De
+terugval op OnlineRadioBox haalde alles binnen, maar het rapport meldde twee
+mislukte stappen. Nu telt `full_sync.sh` een station pas als mislukt als ook de
+terugval faalt. Een geslaagde terugval logt `~~~ fallback used: …` en het
+rapport toont die als waarschuwing. De healthcheck blijft dan groen.
+
 **Achtergebleven kandidaten opgeruimd (2026-12-09).** "Kandidaten" in het
 rapport (7.167) wachtte nergens op. Het waren drie groepen:
 - 5.469 tracks met een onbevestigd Spotify-id waar geen schrijfwijze meer naar

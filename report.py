@@ -71,6 +71,9 @@ def parse_log(text: str) -> dict:
         info["scrapes"][m.group(1)] = {"source": m.group(2), "fetched": int(m.group(3)), "new": int(m.group(4))}
     for m in re.finditer(r"^!!! failed: (.+)$", text, re.M):
         info["failed"].append(m.group(1))
+    for m in re.finditer(r"^~~~ fallback used: (\S+) via (\w+)", text, re.M):
+        info["warnings"].append(f"{m.group(1)}: relisten.nl bleef falen; plays via {m.group(2)} opgehaald "
+                                f"(terugval, geen data kwijt).")
     patterns = {
         "queue": r"(\d+) tracks \(.*?\): (\d+) new, (\d+) to verify, (\d+) settled by Spotify; (\d+) one-off",
         "lookups": r"Done in (\S+): (\d+) new lookups \((\d+) Spotify, (\d+) ReccoBeats",

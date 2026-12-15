@@ -54,8 +54,9 @@ hc_ping /start
 # Every known station; add_station.py / remove_station.py keep this list current.
 # A source that's briefly down (relisten.nl gave 508s on 2026-12-06) gets a few
 # more tries, SCRAPE_RETRY_WAITS seconds apart, before matching starts; only the
-# last try counts as a failure. A relisten station still failing then falls
-# back to OnlineRadioBox (7 days, not every station has data there).
+# last try counts. A relisten station still failing then falls back to
+# OnlineRadioBox (7 days, not every station has data there); when that works
+# it is a warning ("~~~ fallback used"), not a failed step.
 SCRAPE_RETRY_WAITS=${SCRAPE_RETRY_WAITS:-"180 300 600"}
 retry=()
 for s in $("$PY" -c 'import stations; print(" ".join(stations.STATIONS))'); do
@@ -74,12 +75,16 @@ for wait in $SCRAPE_RETRY_WAITS; do
   retry=(${left[@]+"${left[@]}"})
 done
 for s in ${retry[@]+"${retry[@]}"}; do
-  echo "!!! failed: scrape.py $s (after retries)"
-  failures=$((failures + 1))
   if "$PY" -c "import sys, stations; sys.exit(sys.argv[1] not in stations.RELISTEN_SLUGS)" "$s"; then
     echo "=== $(date '+%H:%M:%S') fallback: $PY scrape.py $s --source onlineradiobox"
-    "$PY" scrape.py "$s" --source onlineradiobox || echo "--- no OnlineRadioBox fallback for $s either"
+    if "$PY" scrape.py "$s" --source onlineradiobox; then
+      echo "~~~ fallback used: $s via onlineradiobox (relisten kept failing)"
+      continue
+    fi
+    echo "--- no OnlineRadioBox fallback for $s either"
   fi
+  echo "!!! failed: scrape.py $s (after retries)"
+  failures=$((failures + 1))
 done
 
 step "$PY" match_relisten.py
