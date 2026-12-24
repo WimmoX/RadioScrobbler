@@ -103,9 +103,29 @@ def parse_log(text: str) -> dict:
                                         f"(niets opgeslagen, volgende run opnieuw).")
         else:
             info["warnings"].append(msg)
+    info["playlist_args"] = {}
+    for m in re.finditer(r"^=== \S+ \S+ build_playlist\.py (.+)$", text, re.M):
+        name, args = playlist_args(m.group(1))
+        info["playlist_args"][name] = args
     m = re.search(r"full_sync finished (\S+ \S+)", text)
     info["finished"] = datetime.fromisoformat(m.group(1)) if m else datetime.now()
     return info
+
+
+def playlist_args(cmdline: str) -> tuple[str, dict]:
+    """Splits a logged 'build_playlist.py <name> --opt val …' into the name and
+    the filters that rank its tracks (unquoted in the log: options start at ' --')."""
+    name, *opts = cmdline.split(" --")
+    args = {"station": [], "exclude-station": [], "daynr": [], "daypart": [], "days": 90}
+    for opt in opts:
+        key, _, val = opt.strip().partition(" ")
+        if key in ("station", "exclude-station"):
+            args[key].append(val.strip())
+        elif key in ("daynr", "daypart"):
+            args[key].append(int(val))
+        elif key == "days":
+            args["days"] = int(val)
+    return name.strip(), args
 
 
 # --- the database ----------------------------------------------------------
@@ -263,7 +283,7 @@ def queue_history(days: int = 7) -> list[tuple[datetime, int]]:
     return [per_day[k] for k in sorted(per_day)]
 
 
-def playlist_diffs(conn, playlists: list[dict]) -> None:
+def playlist_diffs(conn, playlists: list[dict], args: dict | None = None) -> None:
     """Adds 'plus'/'minus' track names to each playlist dict, from the snapshot."""
     try:
         with open(SNAPSHOT) as f:
@@ -278,9 +298,44 @@ def playlist_diffs(conn, playlists: list[dict]) -> None:
             p["plus"], p["minus"] = None, None
             continue
         after = set(now.get(key, []))
-        names = track_names(conn, (after - before[key]) | (before[key] - after))
-        p["plus"] = sorted(names.get(t, f"#{t}") for t in after - before[key])
-        p["minus"] = sorted(names.get(t, f"#{t}") for t in before[key] - after)
+        changed = (after - before[key]) | (before[key] - after)
+        names = track_names(conn, changed)
+        plays = track_plays(conn, changed, (args or {}).get(p["name"]))
+
+        def lines(ids):  # most played first, like the playlist ranks them
+            rows = sorted(((plays.get(t, 0), names.get(t, f"#{t}")) for t in ids), key=lambda r: (-r[0], r[1]))
+            return [f"({c}) {nm}" for c, nm in rows]
+        p["plus"], p["minus"] = lines(after - before[key]), lines(before[key] - after)
+
+
+def track_plays(conn, track_ids, args: dict | None) -> dict[int, int]:
+    """Plays per track in the window the playlist ranks on, counted the way
+    build_playlist.top_tracks does (case variants together; a track reached by
+    several spellings gets its best-counted one)."""
+    if not track_ids:
+        return {}
+    args = args or {"station": [], "exclude-station": [], "daynr": [], "daypart": [], "days": 90}
+    where, params = [], []
+    if args["days"]:
+        where.append("played_at >= ?")
+        params.append(db.window_start(args["days"]).isoformat())
+    for col, key in (("station_slug", "station"), ("daynr", "daynr"), ("daypart", "daypart")):
+        if args[key]:
+            where.append(f"{col} IN ({','.join('?' * len(args[key]))})")
+            params.extend(args[key])
+    for st in args["exclude-station"]:
+        where.append("station_slug != ?")
+        params.append(st)
+    ids = list(track_ids)
+    rows = conn.execute(f"""
+        SELECT tm.track_id, MAX(g.n) FROM (
+            SELECT artist, title, COUNT(*) AS n FROM plays WHERE {" AND ".join(where) or "1=1"}
+            GROUP BY artist COLLATE NOCASE, title COLLATE NOCASE) g
+        JOIN track_match tm ON tm.service = 'spotify'
+             AND tm.artist_text = g.artist COLLATE NOCASE AND tm.title_text = g.title COLLATE NOCASE
+        WHERE tm.track_id IN ({",".join("?" * len(ids))})
+        GROUP BY tm.track_id""", [*params, *ids]).fetchall()
+    return dict(rows)
 
 
 # --- rendering -------------------------------------------------------------
@@ -697,7 +752,7 @@ def send(log_path: str, failures: int):
     since = (datetime.now() - timedelta(hours=24)).replace(second=0, microsecond=0).isoformat()
     d = gather(conn, since)
     d["queue_history"] = queue_history()
-    playlist_diffs(conn, info["playlists"])
+    playlist_diffs(conn, info["playlists"], info.get("playlist_args"))
     subject, body, text = render(info, d, failures)
 
     out = os.path.join(LOG_DIR, f"report_{datetime.now():%Y%m%d_%H%M%S}.html")

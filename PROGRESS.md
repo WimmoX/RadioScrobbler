@@ -603,6 +603,16 @@ Aanleiding: OnlineRadioBox logde Penguin Classics van 4 dec 15:09 tot 7 dec
 dus het rapport zei alleen "0 nieuw opgehaald". Dat gat is niet meer terug
 te halen, want relisten heeft geen Penguin Classics.
 
+**Plays bij playlistwijzigingen (2026-12-24).** In het rapport staat voor
+elk nummer dat in of uit een playlist ging het aantal plays tussen haakjes,
+bijvoorbeeld `− (18) Therapy? – Diane`. Het aantal geldt voor het venster en de
+filters van die playlist. `report.py` leest die uit de `build_playlist.py`-regel
+in de log en telt zoals `top_tracks`. Een lijst staat op aantal, het hoogste
+eerst. Aanleiding: Pinguin Classics wisselt elke dag zo'n 18 nummers. Dat komt
+doordat 122 nummers gelijk op 18 plays rond plek 90 staan en het laatst
+gedraaide nummer wint. Ervoor kiezen dat bestaande nummers bij gelijkspel
+winnen, is bewust niet gedaan.
+
 **Geslaagde terugval is een waarschuwing (2026-12-15).** relisten.nl gaf
 op 15 december de hele ochtend 508/503 voor kinkdistortion en radio2. De
 terugval op OnlineRadioBox haalde alles binnen, maar het rapport meldde twee
